@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
+import { useReadContract } from "wagmi";
 import { parseEventLogs, parseUnits } from "viem";
-import { ToastContainer } from "react-toastify";
+import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { AccountBar } from "../components/AccountBar";
 import { Icon } from "../components/Icon";
@@ -11,12 +12,13 @@ import { Wordmark } from "../components/Wordmark";
 import { TOKEN_DECIMALS, TOKEN_SYMBOL, TOURNAMENTS_ADDRESS } from "../config";
 import { degenChessAbi, tournamentsAbi } from "../contracts/abi";
 import { useDegenAccount } from "../lib/account";
-import { describeClock, TIME_CONTROLS } from "../lib/clock";
-import { chessContract, Result, Status } from "../lib/contract";
+import { describeClock, TIME_CONTROLS, useNow } from "../lib/clock";
+import { chessContract, formatWait, Result, Status } from "../lib/contract";
 import { formatToken, sameAddress } from "../lib/format";
 import { useNames } from "../lib/names";
 import { shareLink } from "../lib/share";
 import { withApproval } from "../lib/stake";
+import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { tournamentsContract, useFixtures, usePrize, useTournament, useTournamentList, type Fixture, type ListedTournament, type Tournament } from "../lib/tournaments";
 
 // Tournaments: a league where everyone plays everyone once, each game an ordinary staked game.
@@ -230,11 +232,34 @@ function List({ onOpen }: { onOpen: (id: bigint) => void }) {
   );
 }
 
+/**
+ * Prizes are credited when a tournament is paid out and claimed after the winner's payout hold
+ * (the same fair-play check as game winnings). Claiming takes every prize waiting, from any tournament.
+ */
+function ClaimPrizes() {
+  const { address, busy, sendMoney } = useDegenAccount();
+  const enabled = { enabled: !!address, refetchInterval: 15_000 };
+  const { data: amount } = useReadContract({ ...tournamentsContract, functionName: "claimable", args: address ? [address] : undefined, query: enabled });
+  const { data: at } = useReadContract({ ...tournamentsContract, functionName: "claimableAt", args: address ? [address] : undefined, query: enabled });
+  const now = useNow();
+  if (!address || !amount) return null;
+  const wait = Number(at ?? 0n) - now;
+  return (
+    <div className="flex flex-col gap-1">
+      <button className="act" disabled={busy !== null || wait > 0} onClick={() => sendMoney("Claim prizes", () => [{ ...tournamentsContract, functionName: "claimPrizes" }])}>
+        {wait > 0 ? `${formatToken(amount)} ${TOKEN_SYMBOL} in prizes unlocks in ${formatWait(wait)}` : `Claim ${formatToken(amount)} ${TOKEN_SYMBOL} in prizes`}
+      </button>
+      {wait > 0 && <p className="soft text-xs">Prizes wait the same short fair-play check as game winnings.</p>}
+    </div>
+  );
+}
+
 function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => void }) {
   const { address, busy, sendMoney, gameKeyTopUp } = useDegenAccount();
   const { fixtures, standings } = useFixtures(t);
   const prize = usePrize(t);
   const fee = prize?.entryFee ?? 0n;
+  const stakingAllowed = useStakingAllowed();
   const [now] = useState(() => Math.floor(Date.now() / 1000));
   const { label, nameOf } = useNames([...t.players, address]);
   const me = address ?? undefined;
@@ -254,6 +279,8 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
   const ends = prize && prize.deadline > 0n ? new Date(Number(prize.deadline) * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
 
   async function play() {
+    if (stakingAllowed === false) return void toast.info(REGION_MESSAGE);
+    if (stakingAllowed === null) return;
     // A coin flip picks the colours, so nobody can claim White in every game.
     const receipt = await sendMoney(`Stake ${formatToken(t.stake)} ${TOKEN_SYMBOL} & open a tournament game`, async (id) =>
       withApproval(id.address, t.stake, {
@@ -316,7 +343,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
           </span>{" "}
           <span className="soft">
             · {formatToken(fee)} {TOKEN_SYMBOL} to enter · {SPLITS[prize.mode]?.toLowerCase()}
-            {prize.settled ? " · paid out" : t.started ? ` · pays out when every game is played, or after ${ends}` : ""}
+            {prize.settled ? " · paid out, winners claim their prizes here" : t.started ? ` · pays out when every game is played, or after ${ends}` : ""}
           </span>
         </p>
       )}
@@ -331,7 +358,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
         {!t.started && !iAmIn && !prize?.cancelled && (
           <button
             className="act"
-            disabled={!address || busy !== null || t.players.length >= 16}
+            disabled={!address || busy !== null || t.players.length >= 16 || (fee > 0n && !stakingAllowed)}
             onClick={() =>
               sendMoney(fee > 0n ? `Join "${t.name}" for ${formatToken(fee)} ${TOKEN_SYMBOL}` : `Join "${t.name}"`, async (id) => {
                 const call = { ...tournamentsContract, functionName: "join" as const, args: [t.id] as const };
@@ -342,6 +369,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
             {!address ? "Sign in to join" : fee > 0n ? `Join for ${formatToken(fee)} ${TOKEN_SYMBOL}` : "Join the tournament"}
           </button>
         )}
+        {!t.started && !iAmIn && fee > 0n && stakingAllowed === false && <p className="soft text-sm">{REGION_MESSAGE}</p>}
         {canPayOut && (
           <button
             className="act"
@@ -351,6 +379,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
             Pay out the prizes
           </button>
         )}
+        <ClaimPrizes />
         {!t.started && isHost && !prize?.cancelled && (
           <button
             className="act"

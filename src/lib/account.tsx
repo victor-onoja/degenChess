@@ -81,6 +81,12 @@ const CONTRACT_ERRORS: Record<string, string> = {
   StakeAboveLimit: "that stake is above your account's limit. Limits rise as you play fair games",
   AccountFrozen: "your account is paused while a game is reviewed. It reopens automatically",
   PayoutHeld: "these winnings are still in the fair-play check. Try again when the timer ends",
+  AboveSelfLimit: "that stake is above the limit you set for yourself. You can change it in your wallet",
+  SelfExcludedUntil: "you have paused staking for yourself until the date you chose",
+  ContractFull: "Away Chess is at its launch limit for money in play. Try a smaller stake or try again later",
+  StakeNotAllowed: "your account can't pay that entry fee right now (a limit, a pause, or a review)",
+  PrizeHeld: "your prizes are still in the fair-play check. Try again when the timer ends",
+  NothingToClaim: "nothing to claim",
   InsufficientBalance: "not enough funds",
   NothingToWithdraw: "nothing to withdraw",
   NotYourTurn: "it is not your turn",
@@ -233,12 +239,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         const fundedAt = await drip(sessions.money.address);
         if (fundedAt !== null) await settle(fundedAt);
         // The player's first transaction: a one-time approval so later stakes are a single transaction.
-        await write(sessions.money.account, {
-          address: TOKEN_ADDRESS,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [CONTRACT_ADDRESS, maxUint256],
-        });
+        // On mainnet a new account has no MON for gas yet; the approval then goes with the first stake.
+        const gas = await publicClient.getBalance({ address: sessions.money.address });
+        if (gas > 0n) {
+          await write(sessions.money.account, {
+            address: TOKEN_ADDRESS,
+            abi: erc20Abi,
+            functionName: "approve",
+            args: [CONTRACT_ADDRESS, maxUint256],
+          });
+        }
         setOnboarding({ seconds: (Date.now() - started) / 1000 });
         if (name && NAMES_ADDRESS) {
           // Best effort: a taken name shouldn't fail the whole sign-up.

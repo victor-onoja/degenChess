@@ -123,6 +123,14 @@ await a.getByText("paid out").waitFor({ timeout: 60000 });
 await idle(a);
 const paid = await a.locator("table.ladder").innerText();
 check(/\+10/.test(paid), `the winner is paid the whole pot (${paid.replace(/\s+/g, " ").slice(0, 100)})`);
+// Prizes are credited, then claimed after the winner's payout hold (none on a local chain).
+await a.getByRole("button", { name: "Claim 10 tUSD in prizes" }).click({ timeout: 45000 }).catch(async (e) => {
+  console.log("  page text:", (await a.locator("main").innerText()).replace(/\n+/g, " | ").slice(0, 700));
+  throw e;
+});
+await a.getByText("Claim prizes: done").waitFor({ timeout: 60000 });
+await idle(a);
+check((await a.getByRole("button", { name: /in prizes/ }).count()) === 0, "the winner claims the prize; nothing is left to claim");
 await a.getByText(`Finished. ${alice} won.`).waitFor({ timeout: 30000 });
 check(true, "the tournament page names the winner");
 if (SHOTS) await a.screenshot({ path: `${SHOTS}/community-tournament.png`, fullPage: true });

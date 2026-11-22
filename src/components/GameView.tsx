@@ -8,7 +8,7 @@ import { TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useGame, useLimits } from "../lib/contract";
 import { encodeMove, replay } from "../lib/moves";
-import { describeClock, formatClock } from "../lib/clock";
+import { describeClock, formatClock, useNow } from "../lib/clock";
 import { formatDuration, formatToken, sameAddress, ZERO_ADDRESS } from "../lib/format";
 import { useNames } from "../lib/names";
 import { isMuted, setMuted, sfx } from "../lib/sound";
@@ -17,6 +17,7 @@ import { AccountBar } from "./AccountBar";
 import { parseEventLogs } from "viem";
 import { degenChessAbi } from "../contracts/abi";
 import { withApproval } from "../lib/stake";
+import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { Icon } from "./Icon";
 import { PieceIcon } from "./PieceIcon";
 import { usePieceSet } from "../lib/pieceSet";
@@ -39,14 +40,6 @@ type ViewMode = "3d" | "2d" | "split";
 
 const LOW_MOVE_GAS = parseEther("0.03"); // about three moves left
 
-function useNow() {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
 
 export function GameView({
   gameId,
@@ -75,6 +68,7 @@ export function GameView({
   const { data: withdrawn } = useReadContract({ ...chessContract, functionName: "getWithdrawn", args: [gameId] });
   // Fair-play limits: a new account's winnings wait out a hold, and its stakes are capped.
   const limits = useLimits(address);
+  const stakingAllowed = useStakingAllowed();
   const { data: payoutAt } = useReadContract({
     ...chessContract,
     functionName: "withdrawableAt",
@@ -418,6 +412,8 @@ export function GameView({
   const holdLeft = payoutAt !== undefined ? Number(payoutAt) - now : 0;
   const frozen = !!limits && limits.frozenUntil > now;
   const joinOverLimit = isCapped(limits) && info.stake > limits!.maxStake;
+  // Not yet known (null) only waits; it never shows the "not offered here" message.
+  const cannotStake = joinOverLimit || frozen || stakingAllowed === false;
 
   let boardNotice: string | null = null;
   if (illegalAt !== null) {
@@ -828,17 +824,19 @@ export function GameView({
               {["as Black", "as White", "(a coin flip picks the sides)"][Number(creatorSide ?? 0)] ?? "as Black"}.
             </p>
           )}
-          {info.status === Status.Open && myColor === null && !notMySeat && hasAccount && (joinOverLimit || frozen) && (
+          {info.status === Status.Open && myColor === null && !notMySeat && hasAccount && cannotStake && (
             <p className="text-sm" style={{ color: "var(--alert)" }}>
-              {frozen
+              {stakingAllowed === false
+                ? REGION_MESSAGE
+                : frozen
                 ? `Your account is paused for a fair-play review. It reopens in ${formatWait(limits!.frozenUntil - now)}.`
                 : `This board's stake is above your limit of ${formatToken(limits!.maxStake)} ${TOKEN_SYMBOL}. Limits rise as you play.`}
             </p>
           )}
-          {info.status === Status.Open && myColor === null && !notMySeat && hasAccount && !joinOverLimit && !frozen && (
+          {info.status === Status.Open && myColor === null && !notMySeat && hasAccount && !cannotStake && (
             <button
               className="act"
-              disabled={!hasAccount || pending !== null}
+              disabled={!hasAccount || pending !== null || stakingAllowed !== true}
               onClick={() =>
                 sendMoney(`Stake ${formatToken(info.stake)} ${TOKEN_SYMBOL} & join`, async (id) =>
                   withApproval(id.address, info.stake, {

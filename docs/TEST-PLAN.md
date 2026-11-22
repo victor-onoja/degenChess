@@ -223,6 +223,7 @@ Tournament games use a **coin flip** for sides, so nobody can take White every t
 - [ ] 10.11 **B v C.** B presses **Play**, C joins. One move each, then **C resigns**. B has 1 point.
 - [ ] 10.12 "3 of 3 games played", and a **Pay out the prizes** button appears. Anyone presses it and confirms.
 - [ ] 10.13 It says "paid out" and the table has a Prize column: **A +7.5** (50%), **B +4.5** (30%), **C +3** (20%). The page says "Finished. t_alice won."
+- [ ] 10.13a Each of A, B and C sees **Claim 7.5 / 4.5 / 3 tUSD in prizes**. On testnet a new account first sees "… unlocks in 10m" (the fair-play hold); after it, pressing **Claim** sends the prize to the wallet.
 - [ ] 10.14 In the list it is now under **Finished**: "t_alice won +7.5 tUSD · 3 players · 3 of 3 games played", with a **Results** link.
 
 A free tournament

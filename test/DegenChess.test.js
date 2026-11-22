@@ -239,6 +239,8 @@ describe("DegenChess", () => {
 
       const before = [await f.balance(f.white), await f.balance(f.black), await f.balance(f.stranger)];
       await f.t.write.settle([0n, [g1, g2, g3, again]], f.as(f.black));
+      for (const w of [f.white, f.black, f.stranger]) await f.t.write.claimPrizes(f.as(w));
+      await expect(f.t.write.claimPrizes(f.as(f.white))).to.be.rejectedWith("NothingToClaim");
       const pot = fee * 3n;
       expect((await f.balance(f.white)) - before[0]).to.equal(pot / 2n); // 4 points: first, 50%
       expect((await f.balance(f.black)) - before[1]).to.equal(pot / 4n); // level on 1 point: (30% + 20%) / 2
@@ -262,7 +264,33 @@ describe("DegenChess", () => {
       await time.increase(DAY + 1);
       const before = await f.balance(f.black);
       await f.t.write.settle([0n, [g1]], f.as(f.white));
+      expect(await f.t.read.claimable([f.black.account.address])).to.equal(fee * 3n);
+      await f.t.write.claimPrizes(f.as(f.black));
       expect((await f.balance(f.black)) - before).to.equal(fee * 3n);
+    });
+
+    it("prizes wait out the winner's payout hold and a freeze; entry fees obey stake limits", async () => {
+      const f = await loadFixture(leagueFixture);
+      const fee = usd(5);
+      await f.chess.write.setTierPolicy([0, usd(100), 6 * 3600], f.as(f.owner));
+      await f.t.write.create(["Held", STAKE, 0, 0, fee, 0, DAY], f.as(f.white));
+      await f.t.write.join([0n], f.as(f.black));
+      // A frozen account cannot pay an entry fee.
+      const now = BigInt(await time.latest());
+      await f.chess.write.freeze([f.stranger.account.address, now + 3600n], f.as(f.owner));
+      await expect(f.t.write.join([0n], f.as(f.stranger))).to.be.rejectedWith("StakeNotAllowed");
+      await f.t.write.start([0n], f.as(f.white));
+      const g1 = await f.play(f.white, f.black, f.white);
+      await time.increase(DAY + 1);
+      await f.t.write.settle([0n, [g1]], f.as(f.white));
+      await expect(f.t.write.claimPrizes(f.as(f.white))).to.be.rejectedWith("PrizeHeld");
+      await time.increase(6 * 3600);
+      await f.t.write.claimPrizes(f.as(f.white));
+      expect(await f.link.read.balanceOf([f.t.address])).to.equal(0n);
+
+      // Above a tier cap, or a player's own limit, the entry fee is refused.
+      await f.chess.write.setTierPolicy([0, usd(4), 0], f.as(f.owner));
+      await expect(f.t.write.create(["Capped", STAKE, 0, 0, fee, 0, DAY], f.as(f.white))).to.be.rejectedWith("StakeNotAllowed");
     });
 
     it("leaving or cancelling before the start refunds the entry fee", async () => {
@@ -705,6 +733,58 @@ describe("DegenChess", () => {
       await f.chess.write.resign([0n], f.as(f.black));
       await f.chess.write.withdraw([0n], f.as(f.white));
       await expect(f.chess.write.penalize([0n, addr(f.white)], f.as(f.owner))).to.be.rejectedWith("WrongStatus");
+    });
+  });
+
+  describe("responsible play and launch caps (v10)", () => {
+    const addr = (w) => w.account.address;
+
+    it("a player's own stake limit applies at once when lowered and only after a day when raised", async () => {
+      const f = await loadFixture(deployFixture);
+      await f.chess.write.setSelfStakeLimit([usd(5)], f.as(f.white));
+      await expect(f.chess.write.createGame([usd(10), zeroAddress, 0, 0], f.as(f.white))).to.be.rejectedWith("AboveSelfLimit");
+      await f.chess.write.createGame([usd(5), zeroAddress, 0, 0], f.as(f.white));
+      // Raising waits; lowering further is immediate and cancels the pending raise.
+      await f.chess.write.setSelfStakeLimit([usd(50)], f.as(f.white));
+      let [cap, pending] = await f.chess.read.selfLimitsOf([addr(f.white)]);
+      expect([cap, pending]).to.deep.equal([usd(5), usd(50)]);
+      await expect(f.chess.write.createGame([usd(10), zeroAddress, 0, 0], f.as(f.white))).to.be.rejectedWith("AboveSelfLimit");
+      await time.increase(24 * 3600);
+      await f.chess.write.createGame([usd(10), zeroAddress, 0, 0], f.as(f.white));
+      [cap] = await f.chess.read.selfLimitsOf([addr(f.white)]);
+      expect(cap).to.equal(usd(50));
+      // Removing the limit (0) also waits a day.
+      await f.chess.write.setSelfStakeLimit([0n], f.as(f.white));
+      [cap] = await f.chess.read.selfLimitsOf([addr(f.white)]);
+      expect(cap).to.equal(usd(50));
+      // The joiner's own limit counts too.
+      await f.chess.write.setSelfStakeLimit([usd(1)], f.as(f.black));
+      await expect(f.chess.write.joinGame([0n, zeroAddress], f.as(f.black))).to.be.rejectedWith("AboveSelfLimit");
+    });
+
+    it("self-exclusion stops staking, can be extended but never shortened, and leaves withdrawals alone", async () => {
+      const f = await loadFixture(activeGameFixture);
+      await f.chess.write.resign([0n], f.as(f.black));
+      const now = BigInt(await time.latest());
+      await expect(f.chess.write.selfExclude([now], f.as(f.white))).to.be.rejectedWith("InvalidExclusion");
+      await f.chess.write.selfExclude([now + 30n * 86400n], f.as(f.white));
+      await expect(f.chess.write.selfExclude([now + 86400n], f.as(f.white))).to.be.rejectedWith("InvalidExclusion");
+      await expect(f.chess.write.createGame([STAKE, zeroAddress, 0, 0], f.as(f.white))).to.be.rejectedWith("SelfExcludedUntil");
+      expect(await f.chess.read.stakeAllowed([addr(f.white), 1n])).to.equal(false);
+      await f.chess.write.withdraw([0n], f.as(f.white));
+      await f.chess.write.selfExclude([now + 60n * 86400n], f.as(f.white));
+      await time.increase(60 * 86400);
+      await f.chess.write.createGame([STAKE, zeroAddress, 0, 0], f.as(f.white));
+    });
+
+    it("the owner can cap the total the contract holds", async () => {
+      const f = await loadFixture(deployFixture);
+      await expect(f.chess.write.setMaxTotalHeld([usd(15)], f.as(f.white))).to.be.rejectedWith("NotOwner");
+      await f.chess.write.setMaxTotalHeld([usd(15)], f.as(f.owner));
+      await f.chess.write.createGame([usd(10), zeroAddress, 0, 0], f.as(f.white));
+      await expect(f.chess.write.joinGame([0n, zeroAddress], f.as(f.black))).to.be.rejectedWith("ContractFull");
+      await f.chess.write.setMaxTotalHeld([usd(20)], f.as(f.owner));
+      await f.chess.write.joinGame([0n, zeroAddress], f.as(f.black));
     });
   });
 

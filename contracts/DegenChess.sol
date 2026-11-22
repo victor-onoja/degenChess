@@ -27,6 +27,11 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 /// exist and both are bounded: `freeze` pauses an account for at most MAX_FREEZE and cannot be renewed
 /// until FREEZE_COOLDOWN has passed, and `penalize` gives a cheater's unwithdrawn winnings from one game
 /// to the opponent. Neither can send money to the owner or to anyone outside the game.
+///
+/// Responsible play: a player can cap their own stakes (lowering takes effect at once, raising or
+/// removing the cap only after SELF_LIMIT_DELAY) and exclude themselves from staking until a date
+/// they can extend but never shorten. The owner can cap the total the contract holds, for a careful
+/// launch. Tournaments use `stakeAllowed` so entry fees obey the same limits.
 contract DegenChess is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -99,6 +104,8 @@ contract DegenChess is ReentrancyGuard {
     /// @notice The longest a single freeze can last, and how long after it ends before another may start.
     uint32 public constant MAX_FREEZE = 14 days;
     uint32 public constant FREEZE_COOLDOWN = 7 days;
+    /// @notice How long a player waits before raising or removing their own stake limit takes effect.
+    uint32 public constant SELF_LIMIT_DELAY = 24 hours;
 
     IERC20 public immutable paymentToken;
     /// @notice Withdraws fees, sets the arbiter and can arbitrate as a fallback. Handed over in two steps
@@ -147,6 +154,19 @@ contract DegenChess is ReentrancyGuard {
     mapping(address => uint256) public credits;
     mapping(uint256 => bool) public penalized;
 
+    /// @notice Most the contract may hold in stake tokens (stakes, unwithdrawn payouts, fees). Unlimited by default.
+    uint256 public maxTotalHeld = type(uint256).max;
+
+    struct SelfLimit {
+        uint256 cap; // 0 = no limit of the player's own
+        uint256 pendingCap; // a raise or removal waiting for `pendingAt`
+        uint64 pendingAt; // 0 = nothing pending
+    }
+
+    mapping(address => SelfLimit) internal selfLimits;
+    /// @notice Set by the player: no staking until then.
+    mapping(address => uint64) public selfExcludedUntil;
+
     event GameCreated(uint256 indexed gameId, address indexed white, uint256 stake);
     event GameCancelled(uint256 indexed gameId);
     event PlayerJoined(uint256 indexed gameId, address indexed black);
@@ -169,6 +189,9 @@ contract DegenChess is ReentrancyGuard {
     event RiskOperatorSet(address indexed operator);
     event Penalized(uint256 indexed gameId, address indexed cheater, address indexed beneficiary, uint256 amount);
     event CreditWithdrawn(address indexed player, uint256 amount);
+    event MaxTotalHeldSet(uint256 amount);
+    event SelfLimitSet(address indexed player, uint256 cap, uint64 effectiveAt);
+    event SelfExcluded(address indexed player, uint64 until);
 
     error NotOwner();
     error NotPlayer();
@@ -194,6 +217,10 @@ contract DegenChess is ReentrancyGuard {
     error FreezeTooLong();
     error FreezeCooldown();
     error AlreadyPenalized();
+    error ContractFull();
+    error AboveSelfLimit();
+    error SelfExcludedUntil();
+    error InvalidExclusion();
 
     constructor(address _paymentToken, uint256 _moveTimeout) {
         paymentToken = IERC20(_paymentToken);
@@ -239,6 +266,7 @@ contract DegenChess is ReentrancyGuard {
         if (_clockSeconds > MAX_CLOCK || _incrementSeconds > MAX_INCREMENT) revert InvalidClock();
         if (_clockSeconds == 0 && _incrementSeconds != 0) revert InvalidClock();
         _checkCanStake(msg.sender, _stake);
+        _checkRoom(_stake);
         paymentToken.safeTransferFrom(msg.sender, address(this), _stake);
 
         gameId = gameCount++;
@@ -272,6 +300,7 @@ contract DegenChess is ReentrancyGuard {
         if (g.status != Status.Open) revert WrongStatus();
         if (msg.sender == g.white) revert NotPlayer();
         _checkCanStake(msg.sender, g.stake);
+        _checkRoom(g.stake);
         paymentToken.safeTransferFrom(msg.sender, address(this), g.stake);
 
         g.black = msg.sender;
@@ -605,6 +634,64 @@ contract DegenChess is ReentrancyGuard {
         emit Penalized(_gameId, _cheater, victim, amount);
     }
 
+    function setMaxTotalHeld(uint256 _amount) external {
+        if (msg.sender != owner) revert NotOwner();
+        maxTotalHeld = _amount;
+        emit MaxTotalHeldSet(_amount);
+    }
+
+    // ------------------------------------------------------------------ responsible play
+
+    /// @notice Cap your own stakes. Lowering applies at once; raising or removing it (0 = no limit)
+    ///         applies after SELF_LIMIT_DELAY, so a decision made in the heat of a game can't undo it.
+    function setSelfStakeLimit(uint256 _cap) external {
+        SelfLimit storage l = selfLimits[msg.sender];
+        // Fold in a raise that has already matured.
+        if (l.pendingAt != 0 && block.timestamp >= l.pendingAt) {
+            l.cap = l.pendingCap;
+            l.pendingAt = 0;
+            l.pendingCap = 0;
+        }
+        bool tighter = _cap != 0 && (l.cap == 0 || _cap <= l.cap);
+        if (tighter) {
+            l.cap = _cap;
+            l.pendingAt = 0;
+            l.pendingCap = 0;
+            emit SelfLimitSet(msg.sender, _cap, uint64(block.timestamp));
+        } else {
+            l.pendingCap = _cap;
+            l.pendingAt = uint64(block.timestamp + SELF_LIMIT_DELAY);
+            emit SelfLimitSet(msg.sender, _cap, l.pendingAt);
+        }
+    }
+
+    /// @notice Stop yourself from staking until `_until`. Can be extended, never shortened.
+    function selfExclude(uint64 _until) external {
+        if (_until <= block.timestamp || _until <= selfExcludedUntil[msg.sender]) revert InvalidExclusion();
+        selfExcludedUntil[msg.sender] = _until;
+        emit SelfExcluded(msg.sender, _until);
+    }
+
+    /// @notice The player's own limits: the cap in force (0 = none), any pending change, and exclusion.
+    function selfLimitsOf(address _player)
+        external
+        view
+        returns (uint256 cap, uint256 pendingCap, uint64 pendingAt, uint64 excludedUntil)
+    {
+        SelfLimit memory l = selfLimits[_player];
+        if (l.pendingAt != 0 && block.timestamp >= l.pendingAt) return (l.pendingCap, 0, 0, selfExcludedUntil[_player]);
+        return (l.cap, l.pendingCap, l.pendingAt, selfExcludedUntil[_player]);
+    }
+
+    /// @notice Whether `_player` may put up `_amount` now: freeze, self-exclusion, tier cap and own cap.
+    ///         Used by Tournaments for entry fees.
+    function stakeAllowed(address _player, uint256 _amount) public view returns (bool) {
+        if (frozenUntil[_player] > block.timestamp || selfExcludedUntil[_player] > block.timestamp) return false;
+        if (_amount > tierPolicy[trustTier[_player]].maxStake) return false;
+        uint256 own = _selfCap(_player);
+        return own == 0 || _amount <= own;
+    }
+
     /// @notice When `_player` can withdraw from this game: after their tier's hold, and after any freeze.
     function withdrawableAt(uint256 _gameId, address _player) public view returns (uint256) {
         uint256 at = uint256(games[_gameId].endedAt) + tierPolicy[trustTier[_player]].payoutHold;
@@ -697,7 +784,19 @@ contract DegenChess is ReentrancyGuard {
 
     function _checkCanStake(address _player, uint256 _stake) internal view {
         _checkNotFrozen(_player);
+        if (selfExcludedUntil[_player] > block.timestamp) revert SelfExcludedUntil();
         if (_stake > tierPolicy[trustTier[_player]].maxStake) revert StakeAboveLimit();
+        uint256 own = _selfCap(_player);
+        if (own != 0 && _stake > own) revert AboveSelfLimit();
+    }
+
+    function _selfCap(address _player) internal view returns (uint256) {
+        SelfLimit memory l = selfLimits[_player];
+        return l.pendingAt != 0 && block.timestamp >= l.pendingAt ? l.pendingCap : l.cap;
+    }
+
+    function _checkRoom(uint256 _stake) internal view {
+        if (paymentToken.balanceOf(address(this)) + _stake > maxTotalHeld) revert ContractFull();
     }
 
     /// @dev The player `_sender` acts for: themselves, or the player whose game key it is.

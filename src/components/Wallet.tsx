@@ -10,6 +10,7 @@ import { formatToken, sameAddress } from "../lib/format";
 import { cleanName, NAME_RULE, namesContract, useNames } from "../lib/names";
 import { Icon } from "./Icon";
 import { RatingLink } from "./RatingLink";
+import { ResponsiblePlay } from "./ResponsiblePlay";
 import { inviteUrl, shareInvite } from "../lib/share";
 
 /**
@@ -194,6 +195,8 @@ export function Wallet({ onClose }: { onClose: () => void }) {
         </section>
 
         <RatingLink />
+
+        <ResponsiblePlay />
 
         <section className="mt-6">
           <h3 className="field-label">Send</h3>

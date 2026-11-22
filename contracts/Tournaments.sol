@@ -8,6 +8,8 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 interface IChess {
     function gameCount() external view returns (uint256);
     function paymentToken() external view returns (address);
+    function stakeAllowed(address player, uint256 amount) external view returns (bool);
+    function limitsOf(address player) external view returns (uint8 tier, uint256 maxStake, uint32 payoutHold, uint64 frozen);
     /// @dev status 3 = Finished; result 1 = white wins, 2 = black wins, 3 = draw (DegenChess enums).
     function getGame(uint256 gameId)
         external
@@ -72,6 +74,10 @@ contract Tournaments is ReentrancyGuard {
     mapping(uint256 => mapping(address => uint16)) public points;
     mapping(uint256 => mapping(bytes32 => bool)) public pairRecorded;
     mapping(uint256 => mapping(address => uint256)) public prizeOf;
+    /// @notice Prizes won and not yet claimed, across tournaments, and when they can be claimed:
+    ///         after the winner's payout hold in the game contract, like game winnings.
+    mapping(address => uint256) public claimable;
+    mapping(address => uint64) public claimableAt;
 
     event Created(uint256 indexed id, address indexed host, string name);
     event Joined(uint256 indexed id, address indexed player);
@@ -80,6 +86,7 @@ contract Tournaments is ReentrancyGuard {
     event Cancelled(uint256 indexed id);
     event GameRecorded(uint256 indexed id, uint256 indexed gameId, address white, address black, uint8 result);
     event PrizePaid(uint256 indexed id, address indexed player, uint256 amount);
+    event PrizeClaimed(address indexed player, uint256 amount);
 
     error InvalidName();
     error InvalidStake();
@@ -97,6 +104,9 @@ contract Tournaments is ReentrancyGuard {
     error NoPrizePool();
     error TooEarly();
     error GameDoesNotCount();
+    error StakeNotAllowed();
+    error NothingToClaim();
+    error PrizeHeld();
 
     constructor(address _chess) {
         chess = IChess(_chess);
@@ -279,9 +289,30 @@ contract Tournaments is ReentrancyGuard {
         t.players.push(msg.sender);
         emit Joined(_id, msg.sender);
         if (t.entryFee > 0) {
+            // An entry fee is a stake: the game contract's caps, freezes and self-exclusion apply.
+            if (!chess.stakeAllowed(msg.sender, t.entryFee)) revert StakeNotAllowed();
             t.pot += t.entryFee;
             token.safeTransferFrom(msg.sender, address(this), t.entryFee);
         }
+    }
+
+    /// @notice Take your prizes once the payout hold from your game-contract tier has passed.
+    function claimPrizes() external nonReentrant {
+        uint256 amount = claimable[msg.sender];
+        if (amount == 0) revert NothingToClaim();
+        (, , , uint64 frozen) = chess.limitsOf(msg.sender);
+        if (block.timestamp < claimableAt[msg.sender] || frozen > block.timestamp) revert PrizeHeld();
+        claimable[msg.sender] = 0;
+        emit PrizeClaimed(msg.sender, amount);
+        token.safeTransfer(msg.sender, amount);
+    }
+
+    /// @dev Prizes are credited, then claimed after the winner's hold, so an engine user can be caught first.
+    function _credit(address _player, uint256 _amount) internal {
+        (, , uint32 hold, ) = chess.limitsOf(_player);
+        claimable[_player] += _amount;
+        uint64 at = uint64(block.timestamp + hold);
+        if (at > claimableAt[_player]) claimableAt[_player] = at;
     }
 
     /// @dev Counts a game if it is a finished game between two different players of this tournament,
@@ -352,14 +383,14 @@ contract Tournaments is ReentrancyGuard {
                 prizeOf[_id][order[k]] = each;
                 paid += each;
                 emit PrizePaid(_id, order[k], each);
-                token.safeTransfer(order[k], each);
+                _credit(order[k], each);
             }
             i = j;
         }
         // Rounding dust goes to the top-ranked player, so the contract keeps nothing.
         if (pot > paid) {
             prizeOf[_id][order[0]] += pot - paid;
-            token.safeTransfer(order[0], pot - paid);
+            _credit(order[0], pot - paid);
         }
     }
 }

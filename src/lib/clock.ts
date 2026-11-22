@@ -1,3 +1,15 @@
+import { useEffect, useState } from "react";
+
+/** The current time in unix seconds, ticking every second, for countdowns. */
+export function useNow() {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
 /** Time controls offered when creating a game: thinking time per player plus seconds added per move. */
 export const TIME_CONTROLS = [
   { label: "3 + 2", hint: "Blitz", base: 180, increment: 2 },
