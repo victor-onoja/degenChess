@@ -8,6 +8,7 @@ export const chessAbi = parseAbi([
   "function gameCount() view returns (uint256)",
   "function getGame(uint256) view returns (address white, address black, uint256 stake, uint256 whiteBalance, uint256 blackBalance, uint8 status, uint8 result, address drawOfferedBy, uint64 lastMoveAt, uint256 moveCount)",
   "function getMoves(uint256) view returns (uint16[])",
+  "function getFee(uint256) view returns (uint16)",
   "function getWithdrawn(uint256) view returns (bool white, bool black)",
   "function getClock(uint256) view returns (uint32 base, uint32 increment, uint32 whiteTime, uint32 blackTime)",
   "function referrerOf(address) view returns (address)",
@@ -82,6 +83,10 @@ export async function readGames(t, from = 0) {
     t,
     ids.map((id) => ({ address: t.chess, abi: chessAbi, functionName: "getGame", args: [id] }))
   );
+  const fees = await readMany(
+    t,
+    ids.map((id) => ({ address: t.chess, abi: chessAbi, functionName: "getFee", args: [id] }))
+  );
   const games = [];
   ids.forEach((id, i) => {
     const r = results[i];
@@ -98,6 +103,7 @@ export async function readGames(t, from = 0) {
       result,
       lastMoveAt: Number(lastMoveAt),
       moveCount: Number(moveCount),
+      feeBps: fees[i] === undefined ? undefined : Number(fees[i]),
     });
   });
   return { count, games };

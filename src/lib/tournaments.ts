@@ -95,6 +95,17 @@ export interface Prize {
 }
 
 /** The prize side of a tournament: its pot, deadline, and who was paid what. */
+/** The house cut of a tournament's pot (or, without an id, of tournaments created now), in basis points. */
+export function useTournamentFee(id?: bigint) {
+  const { data } = useReadContract({
+    ...tournamentsContract,
+    functionName: id === undefined ? "feeBps" : "getFee",
+    args: id === undefined ? undefined : [id],
+    query: { staleTime: 60_000 },
+  } as never);
+  return data === undefined ? undefined : Number(data as number);
+}
+
 export function usePrize(t: Tournament | undefined): Prize | undefined {
   const { data } = useReadContract({
     ...tournamentsContract,

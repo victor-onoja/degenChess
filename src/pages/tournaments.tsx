@@ -14,12 +14,12 @@ import { degenChessAbi, tournamentsAbi } from "../contracts/abi";
 import { useDegenAccount } from "../lib/account";
 import { describeClock, TIME_CONTROLS, useNow } from "../lib/clock";
 import { chessContract, formatWait, Result, Status } from "../lib/contract";
-import { formatToken, sameAddress } from "../lib/format";
+import { formatBps, formatToken, sameAddress } from "../lib/format";
 import { useNames } from "../lib/names";
 import { shareLink } from "../lib/share";
 import { withApproval } from "../lib/stake";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
-import { tournamentsContract, useFixtures, usePrize, useTournament, useTournamentList, type Fixture, type ListedTournament, type Tournament } from "../lib/tournaments";
+import { tournamentsContract, useFixtures, usePrize, useTournament, useTournamentFee, useTournamentList, type Fixture, type ListedTournament, type Tournament } from "../lib/tournaments";
 
 // Tournaments: a league where everyone plays everyone once, each game an ordinary staked game.
 // Create one, share the link, start it when the players are in, and the table fills itself in.
@@ -42,6 +42,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
   const [fee, setFee] = useState("0");
   const [split, setSplit] = useState(0);
   const [length, setLength] = useState(LENGTHS[1]);
+  const houseCut = useTournamentFee();
   const ready = (address !== null || returning) && name.trim().length >= 3;
   const pot = fee !== "0";
 
@@ -93,7 +94,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
       </div>
 
       <p id="t-fee" className="field-label">
-        Prize pot <span className="soft font-normal">entry fee each player pays in</span>
+        Prize pot <span className="soft font-normal">entry fee each player pays in{houseCut ? `; ${formatBps(houseCut)} of the pot goes to Away Chess` : ""}</span>
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="t-fee">
         {FEES.map((f) => (
@@ -259,6 +260,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
   const { fixtures, standings } = useFixtures(t);
   const prize = usePrize(t);
   const fee = prize?.entryFee ?? 0n;
+  const cut = useTournamentFee(t.id);
   const stakingAllowed = useStakingAllowed();
   const [now] = useState(() => Math.floor(Date.now() / 1000));
   const { label, nameOf } = useNames([...t.players, address]);
@@ -343,6 +345,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
           </span>{" "}
           <span className="soft">
             · {formatToken(fee)} {TOKEN_SYMBOL} to enter · {SPLITS[prize.mode]?.toLowerCase()}
+            {cut ? ` · ${formatBps(cut)} house cut` : ""}
             {prize.settled ? " · paid out, winners claim their prizes here" : t.started ? ` · pays out when every game is played, or after ${ends}` : ""}
           </span>
         </p>

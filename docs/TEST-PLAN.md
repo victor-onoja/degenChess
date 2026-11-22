@@ -71,7 +71,7 @@ Laptop (B)
 - [ ] 2.8 On the phone, tapping a piece shows gold dots on the squares it can go to.
 - [ ] 2.9 **(by eye)** On move 4 the queen attacks, the pawn falls, and "+0.0256 tUSD" flies to the queen (laptop, 3D).
 - [ ] 2.10 **Nobody resigns.** The phone says "Checkmate - you won. The referee is settling the game..." and within about 30 seconds both screens say **Finished - White wins**. **(by eye and ear)** The Heroes keep jumping for joy until you leave the board, and you hear a checkmate line.
-- [ ] 2.11 Final amounts: **White 1.95**, **Black 0**. (Black captured nothing, so keeps nothing; the fee is 2.5% of the 2 tUSD pot.)
+- [ ] 2.11 Final amounts: **White 1.95**, **Black 0**. (Black captured nothing, so keeps nothing; the fee is 2.5% of the 2 tUSD pot on a local chain. On testnet the fee is 5%: **White 1.9**.)
 - [ ] 2.12 Phone (A): tap **Withdraw 1.95 tUSD**, confirm with the passkey. The button becomes "Withdrawn". Back on the home page the header balance is **100.95 tUSD**.
 - [ ] 2.13 On the finished game the move list reads `1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7#`. Tap `Bc4`: the board goes back to that position. Use the arrows to step to the end.
 - [ ] 2.14 Under the buttons: **How was that? Send feedback**.

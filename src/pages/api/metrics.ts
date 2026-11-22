@@ -17,13 +17,17 @@ export default async function handler(_req: NextApiRequest, res: NextApiResponse
     for (let from = 0; from < count; from += BATCH) {
       const ids = Array.from({ length: Math.min(BATCH, count - from) }, (_, i) => BigInt(from + i));
       const calls = ids.map((id) => ({ ...contract, functionName: "getGame" as const, args: [id] as const }));
+      const feeCalls = ids.map((id) => ({ ...contract, functionName: "getFee" as const, args: [id] as const }));
+      const fees = CHAIN.contracts?.multicall3 ? await client.multicall({ contracts: feeCalls, allowFailure: true }) : [];
       const results = CHAIN.contracts?.multicall3
         ? await client.multicall({ contracts: calls, allowFailure: true })
         : await Promise.all(calls.map((c) => client.readContract(c).then((result) => ({ status: "success" as const, result }), () => ({ status: "failure" as const }))));
       results.forEach((r, i) => {
         if (r.status !== "success" || !r.result) return;
         const [white, black, stake, , , status, result, , lastMoveAt, moveCount] = r.result as readonly [string, string, bigint, bigint, bigint, number, number, string, bigint, bigint];
-        rows.push({ id: Number(ids[i]), white, black, stake, status, result, lastMoveAt: Number(lastMoveAt), moveCount: Number(moveCount) });
+        const fee = fees[i];
+        const feeBps = fee && fee.status === "success" ? Number(fee.result) : undefined;
+        rows.push({ id: Number(ids[i]), white, black, stake, status, result, lastMoveAt: Number(lastMoveAt), moveCount: Number(moveCount), feeBps });
       });
     }
     res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");

@@ -49,7 +49,7 @@ A side's 15 non-king pieces add up to exactly its stake (8 + 6 + 6 + 10 + 9 = 39
 
 - **Win:** the winner gets the loser's balance minus the loser's capture gains.
 - **Draw:** each player keeps their capture-adjusted balance, with no fee.
-- **Fee:** 2.5% of the pot when a game is won. **Draws are free.**
+- **Fee:** a share of the pot when a game is won, set by the owner (5% on testnet, hard cap 20% in the contract) and fixed into each game when it is created, so nobody's fee changes mid-game. **Draws are free.** Tournaments with a prize pot pay a house cut of the pot (10% on testnet), also fixed when the tournament is created.
 - **Invites:** every shared link carries the sharer's name. Your personal invite link is in the wallet, ready to copy or share. A player who signs up through any of your links records you as their referrer (`setReferrer`, once, in the sign-up session), and the referrer earns 20% of that player's half of the fee on every game they finish, withdrawn from the wallet (`withdrawReferralEarnings`).
 - **Ending a game:** checkmate and rule draws are settled by the referee. You can also resign, agree a draw, or claim a win when your opponent's move timer runs out.
 - **Sides:** the creator picks White, Black or Random (`createGameAs`; a coin flip seats the players when someone joins). A rematch swaps colours.

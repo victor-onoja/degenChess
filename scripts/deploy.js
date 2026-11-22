@@ -90,6 +90,18 @@ async function main() {
   const tournaments = await hre.viem.deployContract("Tournaments", [chess.address]);
   console.log(`Tournaments deployed to ${tournaments.address}`);
 
+  // Fees, in basis points: on won games, and the house cut of tournament prize pots. Each game and
+  // tournament keeps the fee it was created with; the owner can change both later (cap 20%).
+  // Locally the contract defaults stay (2.5% and none) so the test plan's amounts hold.
+  const gameFee = process.env.GAME_FEE_BPS ?? (local ? "" : "500");
+  const tournamentFee = process.env.TOURNAMENT_FEE_BPS ?? (local ? "" : "1000");
+  {
+    const pc = await hre.viem.getPublicClient();
+    if (gameFee) await pc.waitForTransactionReceipt({ hash: await chess.write.setFee([Number(gameFee)]) });
+    if (tournamentFee) await pc.waitForTransactionReceipt({ hash: await tournaments.write.setFee([Number(tournamentFee)]) });
+    if (gameFee || tournamentFee) console.log(`Fees: games ${gameFee || "default"} bps, tournament pots ${tournamentFee || "default"} bps`);
+  }
+
   // The chess.com ratings register is independent of the game: deployed here only for local runs.
   let ratings = null;
   let ratingsForwarder = null;
@@ -107,7 +119,8 @@ async function main() {
     const to = process.env.OWNER_MULTISIG;
     await pc.waitForTransactionReceipt({ hash: await chess.write.transferOwnership([to]) });
     if (referee) await pc.waitForTransactionReceipt({ hash: await referee.write.transferOwnership([to]) });
-    console.log(`Ownership offered to ${to}: the multisig must call acceptOwnership() on DegenChess${referee ? " and ChessReferee" : ""}`);
+    await pc.waitForTransactionReceipt({ hash: await tournaments.write.transferOwnership([to]) });
+    console.log(`Ownership offered to ${to}: the multisig must call acceptOwnership() on DegenChess, Tournaments${referee ? " and ChessReferee" : ""}`);
   }
 
   console.log("\nFor localhost, put this in .env.local. For Monad testnet, update src/deployments.ts and cre/referee/config.staging.json:");

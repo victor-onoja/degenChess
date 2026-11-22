@@ -76,6 +76,7 @@ contract DegenChess is ReentrancyGuard {
         // sits in the white slot; the seats are settled when someone joins.
         uint8 creatorSide;
         uint64 endedAt; // when the game finished: payout holds count from here
+        uint16 feeBps; // the fee on a won game, fixed when the game is created
         uint16[] moves; // from | to << 6 | promotion << 12
     }
 
@@ -91,8 +92,10 @@ contract DegenChess is ReentrancyGuard {
     /// @dev Sum of piece weights for one side (8 pawns + 2N + 2B + 2R + Q = 8+6+6+10+9).
     ///      Piece values are stake * weight / 39, so one side's pieces are worth exactly its stake.
     uint256 public constant TOTAL_WEIGHT = 39;
-    uint256 public constant FEE_PERCENTAGE = 25; // 2.5%
-    uint256 public constant FEE_DENOMINATOR = 1000;
+    /// @notice The fee on a won game, in basis points of the pot. Set by the owner, never above
+    ///         MAX_FEE_BPS, and fixed into each game when it is created. Draws are always free.
+    uint16 public feeBps = 250; // 2.5%
+    uint16 public constant MAX_FEE_BPS = 2000; // 20%
     /// @notice Share of each player's half of the fee paid to whoever referred them, in basis points.
     uint256 public constant REFERRAL_SHARE_BPS = 2000; // 20%
     uint32 public constant MAX_CLOCK = 3 hours;
@@ -187,6 +190,7 @@ contract DegenChess is ReentrancyGuard {
     event Frozen(address indexed player, uint64 until);
     event Unfrozen(address indexed player);
     event RiskOperatorSet(address indexed operator);
+    event FeeSet(uint16 feeBps);
     event Penalized(uint256 indexed gameId, address indexed cheater, address indexed beneficiary, uint256 amount);
     event CreditWithdrawn(address indexed player, uint256 amount);
     event MaxTotalHeldSet(uint256 amount);
@@ -218,6 +222,7 @@ contract DegenChess is ReentrancyGuard {
     error FreezeCooldown();
     error AlreadyPenalized();
     error ContractFull();
+    error FeeTooHigh();
     error AboveSelfLimit();
     error SelfExcludedUntil();
     error InvalidExclusion();
@@ -278,6 +283,7 @@ contract DegenChess is ReentrancyGuard {
         g.clockIncrement = _incrementSeconds;
         g.status = Status.Open;
         g.creatorSide = _side;
+        g.feeBps = feeBps;
         emit GameCreated(gameId, msg.sender, _stake);
         _setKey(g, gameId, _gameKey);
     }
@@ -634,6 +640,19 @@ contract DegenChess is ReentrancyGuard {
         emit Penalized(_gameId, _cheater, victim, amount);
     }
 
+    /// @notice Set the fee for games created from now on. Games already created keep theirs.
+    function setFee(uint16 _feeBps) external {
+        if (msg.sender != owner) revert NotOwner();
+        if (_feeBps > MAX_FEE_BPS) revert FeeTooHigh();
+        feeBps = _feeBps;
+        emit FeeSet(_feeBps);
+    }
+
+    /// @notice The fee this game charges if it is won, in basis points of the pot.
+    function getFee(uint256 _gameId) external view returns (uint16) {
+        return games[_gameId].feeBps;
+    }
+
     function setMaxTotalHeld(uint256 _amount) external {
         if (msg.sender != owner) revert NotOwner();
         maxTotalHeld = _amount;
@@ -863,7 +882,7 @@ contract DegenChess is ReentrancyGuard {
         }
 
         // A draw is free: nobody won, so nobody is charged.
-        uint256 fee = _result == Result.Draw ? 0 : (total * FEE_PERCENTAGE) / FEE_DENOMINATOR;
+        uint256 fee = _result == Result.Draw ? 0 : (total * g.feeBps) / 10_000;
         uint256 whitePayout = (whiteBal * (total - fee)) / total;
         uint256 blackPayout = (blackBal * (total - fee)) / total;
         fee = total - whitePayout - blackPayout; // rounding dust goes to the fee, nothing gets stuck

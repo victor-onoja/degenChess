@@ -6,10 +6,10 @@ import { Chessboard } from "react-chessboard";
 import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 import { TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
-import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useGame, useLimits } from "../lib/contract";
+import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useFeeBps, useGame, useLimits } from "../lib/contract";
 import { encodeMove, replay } from "../lib/moves";
 import { describeClock, formatClock, useNow } from "../lib/clock";
-import { formatDuration, formatToken, sameAddress, ZERO_ADDRESS } from "../lib/format";
+import { formatBps, formatDuration, formatToken, sameAddress, ZERO_ADDRESS } from "../lib/format";
 import { useNames } from "../lib/names";
 import { isMuted, setMuted, sfx } from "../lib/sound";
 import { useElementSize } from "../lib/useElementSize";
@@ -68,6 +68,7 @@ export function GameView({
   const { data: withdrawn } = useReadContract({ ...chessContract, functionName: "getWithdrawn", args: [gameId] });
   // Fair-play limits: a new account's winnings wait out a hold, and its stakes are capped.
   const limits = useLimits(address);
+  const gameFee = useFeeBps(gameId);
   const stakingAllowed = useStakingAllowed();
   const { data: payoutAt } = useReadContract({
     ...chessContract,
@@ -852,6 +853,9 @@ export function GameView({
                 `${["Join as Black", "Join as White", "Join, coin flip for sides"][Number(creatorSide ?? 0)] ?? "Join as Black"} (${formatToken(info.stake)} ${TOKEN_SYMBOL})`}
             </button>
           )}
+          {info.status === Status.Open && myColor === null && !notMySeat && gameFee !== undefined && (
+            <p className="soft text-xs">A won game pays a {formatBps(gameFee)} fee on the pot. Draws are free.</p>
+          )}
 
           {active && myColor && !unlocked && (
             <button className="act" disabled={pending !== null} onClick={() => void account.unlock()}>
@@ -928,7 +932,7 @@ export function GameView({
               <p className="text-center text-lg font-bold">
                 {resultText}
                 <span className="soft block text-xs font-normal">
-                  {info.result === Result.Draw ? "Balances above are final payouts. Draws are free." : "Balances above are final payouts after the 2.5% fee."}
+                  {info.result === Result.Draw ? "Balances above are final payouts. Draws are free." : `Balances above are final payouts after the ${formatBps(gameFee)} fee.`}
                 </span>
               </p>
               <ShareButton gameId={gameId} text={sharePitch} label="Share this game" className="ghost w-full" />

@@ -12,14 +12,14 @@ export const MONAD_MAINNET = {
 } as const;
 
 export const MONAD_TESTNET = {
-  chess: "0x08e23583ae2f9acc2c104762cb6c3175c25e4861",
+  chess: "0x337bfaa29b2c0f3b8b248a3cf5e689d08c9a3dac",
   token: "0xfbf011ba1f7d08651181b5eebabb7048596de9de",
   /** ChessReferee: receives verdicts from the Chainlink CRE workflow and settles games. */
-  referee: "0x4a49e18a34e3a5e2701837c2b8de3a257bc9ac53",
+  referee: "0x341387dfd6b7abb890dcbac335744b76af683904",
   /** PlayerNames: usernames, shared across game redeployments. */
   names: "0xeeff1b2601b45472ea746527e9482a882a36f114",
   /** Tournaments: a register of round-robin leagues (holds no money). */
-  tournaments: "0xe00030c4c303c8952d2ef1e22f1e1e3131509d7a",
+  tournaments: "0x2fbb317bf054877596f60c1df0410d7ffd2d209e",
   /** ChessRatings: chess.com ratings brought on-chain by the rating workflow (Chainlink CRE). */
   ratings: "0xd06d7d6c4de3aedd13c781e1fb3580464c863c60",
 } as const;

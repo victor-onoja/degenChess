@@ -72,6 +72,17 @@ export function useTokenState() {
   return { balance: balance.data, allowance: allowance.data };
 }
 
+/** The fee new games are created with (basis points of the pot), or that one game charges. */
+export function useFeeBps(gameId?: bigint | null) {
+  const { data } = useReadContract({
+    ...chessContract,
+    functionName: gameId === undefined || gameId === null ? "feeBps" : "getFee",
+    args: gameId === undefined || gameId === null ? undefined : [gameId],
+    query: { staleTime: 60_000 },
+  } as never);
+  return data === undefined ? undefined : Number(data as number);
+}
+
 export interface Limits {
   /** Trust tier, 0 for a new account. */
   tier: number;

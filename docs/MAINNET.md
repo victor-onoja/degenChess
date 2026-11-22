@@ -32,7 +32,7 @@ On testnet a full game was about 80 transactions, ~0.3 MON of move gas per playe
 | MON price on the day | _look up_ |
 | Gas per game in USD (G) | _calculate_ |
 
-Our fee on a decisive game is 5% of one player's stake (2.5% of a pot of two stakes). If we sponsor gas, **the break-even stake is about 20 × G**, more once referral shares and draws are counted. Options:
+At a 5% fee on the pot, a decisive game earns 10% of one player's stake. If we sponsor gas, **the break-even stake is about 10 × G**, more once referral shares and draws are counted. Options:
 
 1. **Players pay their own gas.** Simplest, but every player needs MON as well as USDC.
 2. **Sponsor gas, with a minimum stake** above the break-even.

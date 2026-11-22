@@ -11,6 +11,8 @@ export interface GameRow {
   result: number; // 1 white, 2 black, 3 draw
   lastMoveAt: number; // unix seconds; for an open game, 0
   moveCount: number;
+  /** The game's fee in basis points (v11+); older contracts charged 2.5%. */
+  feeBps?: number;
 }
 
 export interface Metrics {
@@ -28,7 +30,6 @@ export interface Metrics {
 }
 
 const ZERO = "0x0000000000000000000000000000000000000000";
-const FEE_PER_MILLE = 25n;
 
 /** Monday-start ISO week label, e.g. "2026-W46". */
 export function isoWeek(unix: number): string {
@@ -86,7 +87,7 @@ export function computeMetrics(rows: GameRow[], now = Date.now()): Metrics {
   }
 
   const staked = played.reduce((s, g) => s + g.stake * 2n, 0n);
-  const fees = decisive.reduce((s, g) => s + (g.stake * 2n * FEE_PER_MILLE) / 1000n, 0n);
+  const fees = decisive.reduce((s, g) => s + (g.stake * 2n * BigInt(g.feeBps ?? 250)) / 10_000n, 0n);
   const counts = [...gamesPerPlayer.values()];
   return {
     generatedAt: new Date(now).toISOString(),

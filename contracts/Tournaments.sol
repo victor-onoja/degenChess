@@ -58,6 +58,7 @@ contract Tournaments is ReentrancyGuard {
         bool settled;
         bool cancelled;
         uint16 recorded; // pairings with a recorded result
+        uint16 feeBps; // the house cut of the prize pot, fixed when the tournament is created
         address[] players;
     }
 
@@ -68,6 +69,14 @@ contract Tournaments is ReentrancyGuard {
 
     IChess public immutable chess;
     IERC20 public immutable token;
+
+    /// @notice Takes the house cut of prize pots. Handed over in two steps, like the game contract.
+    address public owner;
+    address public pendingOwner;
+    /// @notice The cut of each prize pot, in basis points, for tournaments created from now on.
+    uint16 public feeBps;
+    uint16 public constant MAX_FEE_BPS = 2000; // 20%
+    uint256 public accruedFees;
     Tournament[] internal tournaments;
     mapping(uint256 => mapping(address => bool)) public joined;
     /// @notice Points from recorded games: 2 for a win, 1 for a draw (shown halved).
@@ -87,6 +96,10 @@ contract Tournaments is ReentrancyGuard {
     event GameRecorded(uint256 indexed id, uint256 indexed gameId, address white, address black, uint8 result);
     event PrizePaid(uint256 indexed id, address indexed player, uint256 amount);
     event PrizeClaimed(address indexed player, uint256 amount);
+    event FeeSet(uint16 feeBps);
+    event FeeTaken(uint256 indexed id, uint256 amount);
+    event OwnershipTransferStarted(address indexed from, address indexed to);
+    event OwnershipTransferred(address indexed from, address indexed to);
 
     error InvalidName();
     error InvalidStake();
@@ -107,10 +120,45 @@ contract Tournaments is ReentrancyGuard {
     error StakeNotAllowed();
     error NothingToClaim();
     error PrizeHeld();
+    error NotOwner();
+    error FeeTooHigh();
 
     constructor(address _chess) {
         chess = IChess(_chess);
         token = IERC20(IChess(_chess).paymentToken());
+        owner = msg.sender;
+    }
+
+    function setFee(uint16 _feeBps) external {
+        if (msg.sender != owner) revert NotOwner();
+        if (_feeBps > MAX_FEE_BPS) revert FeeTooHigh();
+        feeBps = _feeBps;
+        emit FeeSet(_feeBps);
+    }
+
+    function withdrawFees() external nonReentrant {
+        if (msg.sender != owner) revert NotOwner();
+        uint256 amount = accruedFees;
+        accruedFees = 0;
+        token.safeTransfer(owner, amount);
+    }
+
+    function transferOwnership(address _newOwner) external {
+        if (msg.sender != owner) revert NotOwner();
+        pendingOwner = _newOwner;
+        emit OwnershipTransferStarted(owner, _newOwner);
+    }
+
+    function acceptOwnership() external {
+        if (msg.sender != pendingOwner) revert NotOwner();
+        emit OwnershipTransferred(owner, msg.sender);
+        owner = msg.sender;
+        pendingOwner = address(0);
+    }
+
+    /// @notice The house cut of this tournament's prize pot, in basis points.
+    function getFee(uint256 _id) external view returns (uint16) {
+        return _get(_id).feeBps;
     }
 
     /// @notice Open a tournament. The creator is its host and its first player.
@@ -138,6 +186,7 @@ contract Tournaments is ReentrancyGuard {
         t.stake = _stake;
         t.clockBase = _clockBase;
         t.clockIncrement = _clockIncrement;
+        t.feeBps = feeBps;
         t.createdAt = uint64(block.timestamp);
         t.entryFee = _entryFee;
         t.prizeMode = _prizeMode;
@@ -307,6 +356,18 @@ contract Tournaments is ReentrancyGuard {
         token.safeTransfer(msg.sender, amount);
     }
 
+    /// @dev Empties the pot, keeps the house cut, and returns what is left to share.
+    function _takeCut(uint256 _id, Tournament storage t) internal returns (uint256) {
+        uint256 pot = t.pot;
+        t.pot = 0;
+        uint256 cut = (pot * t.feeBps) / 10_000;
+        if (cut > 0) {
+            accruedFees += cut;
+            emit FeeTaken(_id, cut);
+        }
+        return pot - cut;
+    }
+
     /// @dev Prizes are credited, then claimed after the winner's hold, so an engine user can be caught first.
     function _credit(address _player, uint256 _amount) internal {
         (, , uint32 hold, ) = chess.limitsOf(_player);
@@ -368,9 +429,9 @@ contract Tournaments is ReentrancyGuard {
             }
         }
 
-        uint256 pot = t.pot;
+        // The house cut comes off the top; the rest is shared by place.
+        uint256 pot = _takeCut(_id, t);
         uint256 paid = 0;
-        t.pot = 0;
         for (uint256 i = 0; i < n;) {
             uint256 j = i;
             uint256 groupShare = 0;

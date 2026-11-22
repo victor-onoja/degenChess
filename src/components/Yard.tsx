@@ -4,8 +4,8 @@ import { degenChessAbi } from "../contracts/abi";
 import { TOKEN_DECIMALS, TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { TIME_CONTROLS } from "../lib/clock";
-import { chessContract, formatWait, isCapped, Result, Status, useLimits, useTokenState } from "../lib/contract";
-import { formatToken, sameAddress } from "../lib/format";
+import { chessContract, formatWait, isCapped, Result, Status, useFeeBps, useLimits, useTokenState } from "../lib/contract";
+import { formatBps, formatToken, sameAddress } from "../lib/format";
 import { type ListedGame, usePositions, useRecentGames } from "../lib/games";
 import { useNames } from "../lib/names";
 import { useRatings } from "../lib/ratings";
@@ -43,6 +43,7 @@ function StartBoard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
   const stake = parseStake(stakeInput);
   const short = stake !== null && balance !== undefined && balance < stake;
   const limits = useLimits(address);
+  const fee = useFeeBps();
   const stakingAllowed = useStakingAllowed();
   const capped = isCapped(limits);
   const overLimit = stake !== null && capped && stake > limits!.maxStake;
@@ -125,7 +126,7 @@ function StartBoard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
         ) : short ? (
           <span style={{ color: "var(--alert)" }}>You have {formatToken(balance)} {TOKEN_SYMBOL}. Lower the stake.</span>
         ) : hasAccount ? (
-          "Staking asks for your passkey. Moves never do."
+          `Staking asks for your passkey. Moves never do. A won game pays a ${formatBps(fee)} fee; draws are free.`
         ) : (
           ["You play White and move first.", "You play Black: your opponent moves first.", "A coin flip picks your side when someone joins."][side]
         )}

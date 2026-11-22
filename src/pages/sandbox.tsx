@@ -8,6 +8,7 @@ import { BOARD_PIECES } from "../components/boardPieces";
 import { Icon } from "../components/Icon";
 import { PieceIcon } from "../components/PieceIcon";
 import { PIECE_WEIGHT } from "../lib/pieceShapes";
+import { useFeeBps } from "../lib/contract";
 import { usePieceSet } from "../lib/pieceSet";
 import { useElementSize } from "../lib/useElementSize";
 import { useVoices } from "../lib/voices";
@@ -45,6 +46,7 @@ const money = (n: number) => (n >= 10 ? n.toFixed(2) : n.toFixed(4)).replace(/\.
 
 export default function Sandbox() {
   const [stake, setStake] = useState(10);
+  const feeBps = useFeeBps() ?? 250;
   const [history, setHistory] = useState<Move[]>([]);
   const [pawnLook, setPawnLook] = useState(0);
   const [view, setView] = useState<View>("3d");
@@ -72,7 +74,7 @@ export default function Sandbox() {
   const { balance, gains, taken } = settle(history, stake);
 
   // At the end, as the contract settles it: the winner takes the loser's balance except what the
-  // loser won by capturing; a draw leaves the balances and is free; otherwise the fee is 2.5% of the pot.
+  // loser won by capturing; a draw leaves the balances and is free; otherwise the contract's fee comes off the pot.
   const payout = useMemo(() => {
     if (!over) return null;
     const pot = stake * 2;
@@ -86,8 +88,9 @@ export default function Sandbox() {
       else (b = pot - kept), (w = kept);
     }
     if (!game.isCheckmate()) return { w, b, text: "Draw. No fee" };
-    return { w: w * 0.975, b: b * 0.975, text: `Checkmate. ${turn === "w" ? "Black" : "White"} wins` };
-  }, [over, balance.w, balance.b, gains, game, turn, stake]);
+    const keep = 1 - feeBps / 10_000;
+    return { w: w * keep, b: b * keep, text: `Checkmate. ${turn === "w" ? "Black" : "White"} wins` };
+  }, [over, balance.w, balance.b, gains, game, turn, stake, feeBps]);
 
   const play = useCallback(
     (from: Square, to: Square, promotion?: string) => {

@@ -18,12 +18,14 @@ Hackathon week brought people in, and almost nobody stayed. Our reading (20 Nove
 
 ## How the money works
 
-We take 2.5% of the pot on decisive games, draws are free, and up to 20% of the fee goes to whoever invited the players. A $5 stake each leaves about **$0.21 net per decisive game**.
+We take 5% of the pot on decisive games (changeable by the owner, capped at 20%, fixed per game), draws are free, and up to 20% of the fee goes to whoever invited the players. A $5 stake each leaves about **$0.40 net per decisive game**. Tournaments add 10% of every prize pot.
 
-| Net per month | at $5 stakes | at $20 stakes |
+| Net per month, games only | at $5 stakes | at $20 stakes |
 | --- | --- | --- |
-| $3,000 | ~470 decisive games a day | ~120 a day |
-| $10,000 | ~1,600 a day | ~400 a day |
+| $3,000 | ~250 decisive games a day | ~63 a day |
+| $10,000 | ~830 a day | ~210 a day |
+
+The fee is a trade-off: a player has to win more than half their decisive games just to break even, 52.6% at 5% and 57.5% at 13%. Too high, and the regulars who make the volume leave first. Change it with `setFee` and watch `/stats`; each change affects only games created afterwards.
 
 Two things erode this. One is gas: on mainnet, whoever pays for moves pays about 80 transactions a game (see [MAINNET.md](MAINNET.md)). The other is cheating: one engine user farming the site wipes out a month of fees and the community's trust with it.
 

@@ -32,8 +32,8 @@ nothing), it also requires the transaction to come from an allowed reporter key 
 
 | Contract | Address |
 | --- | --- |
-| Away Chess | `0x08e23583ae2f9acc2c104762cb6c3175c25e4861` |
-| ChessReferee | `0x4a49e18a34e3a5e2701837c2b8de3a257bc9ac53` |
+| Away Chess | `0x337bfaa29b2c0f3b8b248a3cf5e689d08c9a3dac` |
+| ChessReferee | `0x341387dfd6b7abb890dcbac335744b76af683904` |
 | Forwarder (simulation `MockKeystoneForwarder`) | `0xB9F79d863261869B234c481D1f9A7af84AeAd192` |
 
 ## Run it

@@ -788,6 +788,62 @@ describe("DegenChess", () => {
     });
   });
 
+  describe("fees (v11)", () => {
+    const addr = (w) => w.account.address;
+
+    it("the owner sets the game fee within a 20% cap; each game keeps the fee it was created with", async () => {
+      const f = await loadFixture(deployFixture);
+      await expect(f.chess.write.setFee([500], f.as(f.white))).to.be.rejectedWith("NotOwner");
+      await expect(f.chess.write.setFee([2001], f.as(f.owner))).to.be.rejectedWith("FeeTooHigh");
+      await f.chess.write.createGame([STAKE, zeroAddress, 0, 0], f.as(f.white)); // game 0 at 2.5%
+      await f.chess.write.setFee([1300], f.as(f.owner)); // 13% from now on
+      await f.chess.write.createGame([STAKE, zeroAddress, 0, 0], f.as(f.white)); // game 1 at 13%
+      expect(await f.chess.read.getFee([0n])).to.equal(250);
+      expect(await f.chess.read.getFee([1n])).to.equal(1300);
+      for (const id of [0n, 1n]) {
+        await f.chess.write.joinGame([id, zeroAddress], f.as(f.black));
+        await f.chess.write.resign([id], f.as(f.black));
+      }
+      const total = STAKE * 2n;
+      expect((await gameInfo(f.chess, 0n)).whiteBalance).to.equal(total - (total * 250n) / 10000n);
+      expect((await gameInfo(f.chess, 1n)).whiteBalance).to.equal(total - (total * 1300n) / 10000n);
+      expect(await f.chess.read.accruedFees()).to.equal((total * 1550n) / 10000n);
+    });
+
+    it("a tournament takes its house cut off the prize pot, and only the owner collects it", async () => {
+      const f = await loadFixture(deployFixture);
+      const t = await hre.viem.deployContract("Tournaments", [f.chess.address]);
+      for (const w of [f.white, f.black]) await f.link.write.approve([t.address, usd(1000)], { account: w.account });
+      await expect(t.write.setFee([1000], f.as(f.white))).to.be.rejectedWith("NotOwner");
+      await expect(t.write.setFee([2001], f.as(f.owner))).to.be.rejectedWith("FeeTooHigh");
+      await t.write.setFee([1000], f.as(f.owner)); // 10%
+      const fee = usd(10);
+      await t.write.create(["Raked", STAKE, 0, 0, fee, 0, 24 * 3600], f.as(f.white));
+      await t.write.setFee([0], f.as(f.owner)); // a later change does not touch this tournament
+      expect(await t.read.getFee([0n])).to.equal(1000);
+      await t.write.join([0n], f.as(f.black));
+      await t.write.start([0n], f.as(f.white));
+      const id = await f.chess.read.gameCount();
+      await f.chess.write.createGame([STAKE, zeroAddress, 0, 0], f.as(f.white));
+      await f.chess.write.joinGame([id, zeroAddress], f.as(f.black));
+      await f.chess.write.resign([id], f.as(f.black));
+      await t.write.settle([0n, [id]], f.as(f.white));
+      const pot = fee * 2n;
+      expect(await t.read.claimable([addr(f.white)])).to.equal(pot - pot / 10n);
+      expect(await t.read.accruedFees()).to.equal(pot / 10n);
+      await expect(t.write.withdrawFees(f.as(f.white))).to.be.rejectedWith("NotOwner");
+      const before = await f.link.read.balanceOf([addr(f.owner)]);
+      await t.write.withdrawFees(f.as(f.owner));
+      expect((await f.link.read.balanceOf([addr(f.owner)])) - before).to.equal(pot / 10n);
+      await t.write.claimPrizes(f.as(f.white));
+      expect(await f.link.read.balanceOf([t.address])).to.equal(0n);
+      // Ownership moves in two steps.
+      await t.write.transferOwnership([addr(f.stranger)], f.as(f.owner));
+      await t.write.acceptOwnership(f.as(f.stranger));
+      await expect(t.write.setFee([500], f.as(f.owner))).to.be.rejectedWith("NotOwner");
+    });
+  });
+
   describe("ownership", () => {
     it("is handed over in two steps, and the old owner loses every power", async () => {
       const f = await loadFixture(activeGameFixture);

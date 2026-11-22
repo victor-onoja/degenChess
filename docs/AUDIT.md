@@ -16,7 +16,7 @@ Thanks for looking at this. This page tells you what to review, what the contrac
 
 Out of scope: `contracts/test/MockUSD.sol` (a test token anyone can mint), the 3D rendering code.
 
-Deployed on Monad testnet (chain 10143): Away Chess v10 `0x08e23583ae2f9acc2c104762cb6c3175c25e4861`, ChessReferee `0x4a49e18a34e3a5e2701837c2b8de3a257bc9ac53` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 and v10 add the trust layer and responsible-play limits below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
+Deployed on Monad testnet (chain 10143): Away Chess v11 `0x337bfaa29b2c0f3b8b248a3cf5e689d08c9a3dac`, ChessReferee `0x341387dfd6b7abb890dcbac335744b76af683904` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 and v10 add the trust layer and responsible-play limits below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
 
 Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
 
@@ -125,6 +125,11 @@ An independent reviewer read the contracts. What they raised, what we found whil
 - `maxTotalHeld`: checked as `balanceOf(this) + stake` on create and join. Anyone can donate tokens to fill it (griefing costs the griefer those tokens, and the owner can raise the cap). Intended as a launch brake, not an accounting invariant.
 - `stakeAllowed(player, amount)`: one view used by `Tournaments` for entry fees (freeze, self-exclusion, tier cap, own cap).
 - `Tournaments` no longer transfers prizes at settlement: `_credit` adds to `claimable` and pushes `claimableAt` to now + the winner's tier hold; `claimPrizes` pays after that, and not while the winner is frozen. `penalize` does not reach tournament prizes. Should it?
+
+## Fees (v11, added 22 November 2026, NOT yet reviewed)
+
+- `DegenChess.feeBps` (default 250, `setFee` by the owner, at most `MAX_FEE_BPS` = 2000) is copied into each game at creation (`Game.feeBps`, `getFee`); `_finish` charges `total * g.feeBps / 10_000`. A fee change can't reach a game already created.
+- `Tournaments` now has an owner (two-step handover), `feeBps` (default 0, cap 2000) fixed per tournament at creation, and `_takeCut` moves `pot * feeBps / 10_000` to `accruedFees` before places are paid; `withdrawFees` sends it to the owner. Is any rounding dust stranded, and does the cut combine correctly with the tie-splitting in `_payOut`?
 
 ## How to report
 

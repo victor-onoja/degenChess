@@ -10,6 +10,9 @@ export const shortAddress = (a: string) => `${a.slice(0, 6)}...${a.slice(-4)}`;
 
 export const sameAddress = (a?: string, b?: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
+/** Basis points as a percentage: 250 -> "2.5%", 1300 -> "13%". */
+export const formatBps = (bps: number | undefined) => (bps === undefined ? "-" : `${Number((bps / 100).toFixed(2))}%`);
+
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
 export function formatDuration(seconds: number) {

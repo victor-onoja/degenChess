@@ -7,9 +7,9 @@ For a gaming or fintech lawyer. It describes how the product works and lists the
 - An online chess platform. Two players each put up the same stake in a US-dollar stablecoin (USDC) to play one game.
 - Every piece carries a fixed share of the stake. When a piece is captured, its share moves to the capturing player's balance in that game. At the end the winner receives the opponent's remaining balance, except what the opponent won through captures. Draws return the balances as they stand.
 - **The outcome is decided by the players' chess skill alone.** There are no dice, cards, random events or house opponents. The only random element is which side moves first, and only when a player chooses a coin flip.
-- We charge a 2.5% fee on the pot of a won game. Draws are free. Up to 20% of the fee goes to whoever invited the players.
+- We charge a fee on the pot of a won game (5% at launch, at most 20%, fixed when each game is created). Draws are free. Up to 20% of the fee goes to whoever invited the players. Tournaments with a prize pot pay us a cut of the pot (10% at launch).
 - Stakes are held by a smart contract on the Monad blockchain, not by us. We cannot spend players' stakes. Our admin powers are limited and published: we can pause an account for at most 14 days at a time for a fair-play review, and we can rule a game lost for cheating, which gives the cheater's winnings from that game to the opponent. We cannot move money anywhere else.
-- Tournaments: players may pay an entry fee into a prize pot, paid out by points to the top finishers. We take no cut.
+- Tournaments: players may pay an entry fee into a prize pot, paid out by points to the top finishers after our cut (above).
 - Players sign up with a passkey (Face ID or fingerprint). Today we collect a username and nothing else: no name, no ID, no email.
 - We operate the website, the game referee (an automated service that settles checkmates and illegal moves) and a fair-play service.
 
