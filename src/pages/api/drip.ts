@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createPublicClient, createWalletClient, http, isAddress, parseEther, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { CHAIN, IS_LOCAL, TOKEN_ADDRESS, TOKEN_DECIMALS } from "../../config";
+import { CHAIN, IS_LOCAL, IS_MAINNET, TOKEN_ADDRESS, TOKEN_DECIMALS } from "../../config";
 import { erc20Abi } from "../../contracts/abi";
 import { alertIfLow } from "../../lib/alerts";
 
@@ -43,6 +43,8 @@ type Body = { funded: boolean; blockNumber?: string } | { error: string };
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse<Body>) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
+  // Real money: nothing is given away on mainnet (free money gets farmed by fake accounts).
+  if (IS_MAINNET) return res.status(404).json({ error: "no faucet on mainnet" });
   const address = req.body?.address;
   if (typeof address !== "string" || !isAddress(address)) return res.status(400).json({ error: "bad address" });
   const account = faucetAccount();

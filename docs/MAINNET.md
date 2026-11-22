@@ -1,21 +1,24 @@
 # Mainnet readiness checklist
 
-Nothing real goes into the contracts until every box here is ticked. Owner: the founder. Status as of 20 November 2026.
+Nothing real goes into the contracts until every box here is ticked. Owner: the founder. Status as of 22 November 2026.
 
 ## Contracts
 
 - [x] Trust layer: tier caps, payout holds, bounded freeze, penalize (DegenChess v9, 50 contract tests)
-- [ ] v9 deployed to Monad testnet and run there for at least four weeks with the risk service live
+- [x] Responsible play in the contract: own stake limit (raise waits 24 h), self-exclusion (v10)
+- [x] Mainnet deploy path: `npx hardhat run scripts/deploy.js --network monad` refuses to run without `PAYMENT_TOKEN`, `RISK_OPERATOR`, `OWNER_MULTISIG` and `FORWARDER_ADDRESS`; sets the mainnet tier policy and the contract-wide cap, and offers ownership to the multisig
+- [ ] v10 (deployed to Monad testnet 22 November 2026) run there for at least four weeks with the risk service live
 - [ ] Independent audit of DegenChess, ChessReferee, Tournaments, PlayerNames and ChessRatings, with findings fixed
-- [ ] Tournament prize pots go through the payout hold (today they are paid directly at settlement)
-- [ ] A contract-wide cap on total value held, raised by the owner as confidence grows
+- [x] Tournament prize pots go through the payout hold (claimed with `claimPrizes`), and entry fees obey stake limits (v10)
+- [x] A contract-wide cap on total value held (`setMaxTotalHeld`; mainnet deploy default 5,000 USDC), raised by the owner as confidence grows (v10)
 - [ ] Owner moved to a multisig (`transferOwnership` then `acceptOwnership`), keys held by different people/devices
 - [ ] Risk operator is a separate key that can only set tiers, freeze and penalize (it already cannot touch fees or ownership)
 
 ## Money
 
-- [ ] Stake token: USDC on Monad (take the address from Circle's official list, never from a search result)
-- [ ] No faucet on mainnet: no free money for new accounts, because anything free gets farmed by fake accounts
+- [ ] Stake token: decided by the legal opinion. USDC on Monad may not be usable for Nigerian retail players under the CBN's November 2026 rules (see LEGAL-BRIEF.md, question C); a licensed naira stablecoin or naira via a licensed payment provider may be required. Take any token address from its issuer's official list.
+- [x] No faucet on mainnet (`/api/drip` refuses when `NEXT_PUBLIC_CHAIN=monad`); sign-up skips the first approval when a new account has no gas yet
+- [x] App config for mainnet: `NEXT_PUBLIC_CHAIN=monad`, addresses in `MONAD_MAINNET` (src/deployments.ts), USDC symbol, explorer links
 - [ ] A way in for people without crypto: a card-to-USDC on-ramp that allows skill-gaming merchants (check their terms first: many refuse gambling)
 - [ ] Fee withdrawals to the multisig only
 
@@ -48,14 +51,17 @@ Our fee on a decisive game is 5% of one player's stake (2.5% of a pot of two sta
   | 3 | set by hand | by agreement | none |
 
 - [ ] Thresholds in `tools/risk/signals.mjs` calibrated on at least 200 real testnet games
-- [ ] A written fair-play policy players can read: what is checked, what happens when you're flagged, how to appeal
+- [x] A written fair-play policy players can read: `/fair-play` (what is checked, holds, pauses, penalties, appeals, own limits)
 
 ## Law and trust
 
-- [ ] Written legal opinion on the launch markets ([LEGAL-BRIEF.md](LEGAL-BRIEF.md))
-- [ ] Geofencing for the markets it rules out, at the app and the sign-up
-- [ ] Terms of use, privacy notice, age check (18+ or the local age)
-- [ ] Responsible play: deposit and loss limits a player can set on themselves, self-exclusion
+- [ ] Written legal opinion on the launch markets ([LEGAL-BRIEF.md](LEGAL-BRIEF.md)), Lagos questions A–F first
+- [ ] Company incorporated with the CAC, if the opinion says so (needed for a licence, payment providers and a bank account)
+- [ ] LSLGA licence (or whatever the opinion names), and a plan for players in other states and the FCT
+- [ ] KYC at sign-up if the licence requires it. The trust tier is the hook: verified accounts move to a tier with a stake cap, unverified ones stay at a cap of 0
+- [x] Geofencing mechanism: `ALLOWED_COUNTRIES` / `BLOCKED_COUNTRIES` (Vercel's country header) turn staking off outside the cleared markets; practice and watching stay open. The lists themselves come from the opinion.
+- [ ] Terms of use and privacy notice (written by the lawyer; Nigeria Data Protection Act 2023), age check (18+)
+- [x] Responsible play: own stake limit and self-exclusion in the wallet ("Your limits")
 
 ## Running it
 

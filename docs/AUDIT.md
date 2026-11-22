@@ -16,7 +16,7 @@ Thanks for looking at this. This page tells you what to review, what the contrac
 
 Out of scope: `contracts/test/MockUSD.sol` (a test token anyone can mint), the 3D rendering code.
 
-Deployed on Monad testnet (chain 10143): Away Chess v9 `0x956481c2f626b3a212ad42a77eddc2823c80c53b`, ChessReferee `0xafbd77a9fa6787dd343cdee4b2bf34fee6bfb946` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 adds the trust layer below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
+Deployed on Monad testnet (chain 10143): Away Chess v10 `0x08e23583ae2f9acc2c104762cb6c3175c25e4861`, ChessReferee `0x4a49e18a34e3a5e2701837c2b8de3a257bc9ac53` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 and v10 add the trust layer and responsible-play limits below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
 
 Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
 
@@ -117,6 +117,14 @@ An independent reviewer read the contracts. What they raised, what we found whil
 - Can the owner or risk operator chain `freeze`/`unfreeze` to hold an account longer than 14 days in any 21?
 - `withdrawableAt` reads the player's *current* tier: promotion releases a hold early, demotion extends it. Intended, but worth a look.
 - Tournament prize pots (`Tournaments.sol`) are paid out directly and do not yet go through the hold.
+
+## Responsible play, launch cap and tournament prizes (v10, added 22 November 2026, NOT yet reviewed)
+
+- `setSelfStakeLimit`: lowering a player's own cap applies at once, raising or removing it (0) only after `SELF_LIMIT_DELAY` (24 h). Matured raises are folded in lazily (`_selfCap`, `selfLimitsOf`). Can a sequence of calls make a raise effective early?
+- `selfExclude(until)`: can only move later. It blocks `createGame`/`joinGame` and tournament entry, never withdrawals.
+- `maxTotalHeld`: checked as `balanceOf(this) + stake` on create and join. Anyone can donate tokens to fill it (griefing costs the griefer those tokens, and the owner can raise the cap). Intended as a launch brake, not an accounting invariant.
+- `stakeAllowed(player, amount)`: one view used by `Tournaments` for entry fees (freeze, self-exclusion, tier cap, own cap).
+- `Tournaments` no longer transfers prizes at settlement: `_credit` adds to `claimable` and pushes `claimableAt` to now + the winner's tier hold; `claimPrizes` pays after that, and not while the winner is frozen. `penalize` does not reach tournament prizes. Should it?
 
 ## How to report
 

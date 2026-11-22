@@ -15,12 +15,35 @@ For a gaming or fintech lawyer. It describes how the product works and lists the
 
 ## Where we are and who we'd serve first
 
-- Founder based in [country, state/region].
-- First players likely from [countries: list the ones you expect, e.g. where the communities you will approach are].
+- Founder based in Nigeria, lagos.
+- First players likely from countries: Nigeria.
 
-## Questions
+## What we found so far (please confirm or correct)
 
-1. **Classification.** In [founder's country] and in each first market, is a stake on one's own chess game a game of skill outside gambling law, a regulated "skill gaming" activity, or gambling? Does charging a fee on won games change that?
+Our own reading as of November 2026, from law-firm notes and trade press. None of it has been checked against primary texts.
+
+- **Gaming is regulated by the states.** The Supreme Court judgment of 22 November 2024 held the National Lottery Act 2005 inapplicable outside the FCT, where it still applies. The Central Gaming Bill 2025 passed the Senate in December 2025 but reportedly was not signed.
+- **Lagos.** The Lagos State Lotteries and Gaming Authority Law 2021 lists remote/online gaming as a licence category. Commentary says the LSLGA's remit includes "skill-based games involving prizes". Section 33(3) reportedly bars anyone without an LSLGA licence from accepting wagers or advertising gaming in Lagos, wherever the operator is based. Reported 2026 figures are ₦100m a year per category and an 11% "good causes" levy on gross gaming revenue (via the Federation of State Gaming Regulators of Nigeria). An older LSLGA sheet for "other games" shows a ₦500,000 application fee and ₦5m a year. We don't know which applies to us.
+- **Enforcement is active.** In September 2026 the FSGRN and LSLGA reportedly declared an offshore operator illegal across member states. In October 2026 the LSLGA gave telecom and VAS providers 30 days to verify the licence and tax status of every gaming service they carry.
+- **Stablecoins.** The CBN's *Regulations for the Operations of Non-Security Virtual Assets in Nigeria* (reported effective 5 November 2026) reportedly require a foreign-currency stablecoin offered to Nigerians to be issued through a Nigerian-incorporated licensed entity. They reportedly restrict the "recognised foreign stablecoin" route to wholesale use, excluding retail, and require licences (around ₦1bn capital) for virtual-asset service providers. The Investments and Securities Act 2025 also brings digital assets within the SEC's remit.
+- **Tax.** The Nigeria Tax Act 2025 (in force 1 January 2026) reportedly subjects gaming operators to income tax and removes gaming stakes from VAT. Sources conflict on a 5% withholding tax on winnings.
+
+Sources: [Mondaq: gaming regulation after the Supreme Court judgment](https://webiis08.mondaq.com/nigeria/gaming/1556628/gaming-regulation-in-nigeria-states-take-the-lead-following-landmark-supreme-court-judgment), [PwC on the judgment](https://www.pwc.com/ng/en/assets/pdf/supreme-court-verdict-on-the-national-lottery-act.pdf), [LSLGA on remote gaming licences](https://lslga.org/lagos-state-lotteries-and-gaming-authority-clarifies-misconceptions-on-remote-gaming-licenses-in-nigeria/), [Lagos gaming law 2021 (PDF)](https://srjlegal.com/wp-content/uploads/2025/08/LAGOS-STATE-LOTTERIES-AND-GAMING-AUTHORITY-law-2021-1.pdf), [Mondaq: Nigeria's gaming laws, a new chapter](https://www.mondaq.com/nigeria/gaming/1662320/navigating-nigerias-gaming-laws-the-start-of-a-new-chapter), [Launch Base Africa: the ₦100m question](https://launchbaseafrica.com/2026/10/14/the-%E2%82%A6100m-question-facing-lagos-gaming-founders/), [Launch Base Africa: new stablecoin rules](https://launchbaseafrica.com/2026/11/06/nigeria-new-stablecoin-rules/), [Channels TV: Central Gaming Bill](https://www.channelstv.com/2025/12/03/senate-moves-to-repeal-national-lottery-act-passes-central-gaming-bill-2025/), [Focus GN: bill not signed](https://focusgn.com/africa/president-tinubu-refuses-to-sign-nigerias-central-gaming-bill-giving-operators-clarity-and-stability-for-2026), [Aluko & Oyebode: ISA 2025 and virtual assets](https://www.aluko-oyebode.com/wp-content/uploads/2025/07/ISA-2025-and-NTAA-2025_How-the-New-Tax-Regime-Shapes-SEC-Oversight-of-Virtual-Assets.pdf), [KPMG: Nigeria Tax Act 2025](https://kpmg.com/us/en/taxnewsflash/news/2026/06/nigeria-tax-act-2025-reforms.html).
+
+## Questions for Lagos first
+
+These come before the general questions below.
+
+A. **Which LSLGA category, if any, covers peer-to-peer staked chess** (players stake against each other, the operator takes a fee, no house), and what are its current fees, share capital, levy and documents? Is there a lower category ("other games", gamification) or a sandbox or provisional licence for a small start-up?
+B. **Does an LSLGA licence cover players in other states?** If not, what does the FSGRN reciprocity arrangement cover, and which states must we block until we hold their licence? What applies to players in the FCT (Abuja)?
+C. **Stakes in a dollar stablecoin.** Do the CBN's November 2026 non-security virtual-asset regulations stop a Nigerian operator accepting USDC stakes from Nigerian players, even through a non-custodial smart contract? Would a CBN-approved naira stablecoin (such as cNGN) or plain naira through a licensed payment provider be the compliant route?
+D. **Are we a virtual-asset service provider** under the SEC (ISA 2025) or the CBN regulations, given that we run the app and contracts but never hold players' keys?
+E. **KYC.** What identity checks does the LSLGA require at sign-up, and what does the Nigeria Data Protection Act 2023 then require of us for that data?
+F. **Cheapest lawful way to start**: for example free-entry tournaments with sponsored prizes (is that a "promotional competition" needing its own permit?), or launching first outside Nigeria while the Lagos licence is pending.
+
+## General questions
+
+1. **Classification.** In Nigeria and in each first market, is a stake on one's own chess game a game of skill outside gambling law, a regulated "skill gaming" activity, or gambling? Does charging a fee on won games change that?
 2. **Licensing.** If any regulation applies, what licence or registration would we need, roughly what does it cost, and how long does it take? Is there a de minimis or low-stake exemption?
 3. **Operator status.** The stakes sit in a smart contract we cannot spend from. Are we still the operator for legal purposes, given we run the site, take the fee and hold the review powers above? (We assume yes.)
 4. **Money transmission and AML.** Does holding stakes in a contract and paying out to players make us a money transmitter or payment service anywhere? Players can also send money to each other by username. At what point do we need KYC: from the first dollar, above a threshold, or at withdrawal?
@@ -33,4 +56,4 @@ For a gaming or fintech lawyer. It describes how the product works and lists the
 
 ## Documents we can provide
 
-Contract source and tests (public, MIT): https://github.com/victor-onoja/degenChess. Security review notes: `docs/AUDIT.md`. Live test version: https://test.awaychess.com (test dollars only).
+Contract source and tests (public, MIT): <https://github.com/victor-onoja/degenChess>. Security review notes: `docs/AUDIT.md`. Live test version: <https://test.awaychess.com> (test dollars only).

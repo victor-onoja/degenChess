@@ -10,8 +10,19 @@ const { parseUnits } = require("viem");
 // production KeystoneForwarder with ChessReferee.setForwarder once the workflow is deployed to a DON.
 const MONAD_TESTNET_MOCK_FORWARDER = "0xB9F79d863261869B234c481D1f9A7af84AeAd192";
 
+// Mainnet: careful launch defaults (see docs/MAINNET.md). Stakes in USDC (6 decimals).
+const MAINNET_TIER_POLICY = "10:86400,50:21600,250:3600,unlimited:0";
+const MAINNET_MAX_TOTAL_HELD = "5000";
+
 async function main() {
   const local = hre.network.name === "localhost" || hre.network.name === "hardhat";
+  const mainnet = hre.network.name === "monad";
+  if (mainnet) {
+    // Real money: refuse to guess. Every one of these must be given explicitly.
+    for (const v of ["PAYMENT_TOKEN", "RISK_OPERATOR", "OWNER_MULTISIG", "FORWARDER_ADDRESS"]) {
+      if (!process.env[v]) throw new Error(`${v} is required for a mainnet deploy (see docs/MAINNET.md)`);
+    }
+  }
   const moveTimeout = BigInt(process.env.MOVE_TIMEOUT_SECONDS || (local ? 300 : 24 * 60 * 60));
 
   let token = process.env.PAYMENT_TOKEN;
@@ -31,7 +42,7 @@ async function main() {
   // Fair-play limits per trust tier, as "maxStake:holdSeconds" for tiers 0..3 ("unlimited" for no cap).
   // Monad testnet defaults keep the holds short so testers are not kept waiting; see docs/MAINNET.md
   // for the mainnet values. Locally nothing is limited unless TIER_POLICY is set.
-  const policy = process.env.TIER_POLICY ?? (local ? "" : "25:600,100:0,500:0,unlimited:0");
+  const policy = process.env.TIER_POLICY ?? (local ? "" : mainnet ? MAINNET_TIER_POLICY : "25:600,100:0,500:0,unlimited:0");
   if (policy) {
     const pc = await hre.viem.getPublicClient();
     const tiers = policy.split(",");
@@ -41,6 +52,13 @@ async function main() {
       await pc.waitForTransactionReceipt({ hash: await chess.write.setTierPolicy([tier, maxStake, Number(hold)]) });
     }
     console.log(`Tier policy set: ${policy}`);
+  }
+  // A cap on everything the contract holds, for a careful launch (in whole tokens; "unlimited" for none).
+  const maxHeld = process.env.MAX_TOTAL_HELD ?? (mainnet ? MAINNET_MAX_TOTAL_HELD : "");
+  if (maxHeld && maxHeld !== "unlimited") {
+    const pc = await hre.viem.getPublicClient();
+    await pc.waitForTransactionReceipt({ hash: await chess.write.setMaxTotalHeld([parseUnits(maxHeld, 6)]) });
+    console.log(`Contract-wide cap: ${maxHeld}`);
   }
   // The risk service's key (tools/risk/risk-watch.mjs): sets tiers and freezes accounts, nothing else.
   if (process.env.RISK_OPERATOR) {
@@ -80,6 +98,16 @@ async function main() {
     ratings = await hre.viem.deployContract("ChessRatings", [ratingsForwarder.address]);
     const [deployer] = await hre.viem.getWalletClients();
     await ratings.write.setReporter([deployer.account.address, true]);
+  }
+
+  // Mainnet: hand both contracts with owner powers to the multisig. Nothing changes until the multisig
+  // calls acceptOwnership on each, so a mistyped address cannot lock them.
+  if (mainnet) {
+    const pc = await hre.viem.getPublicClient();
+    const to = process.env.OWNER_MULTISIG;
+    await pc.waitForTransactionReceipt({ hash: await chess.write.transferOwnership([to]) });
+    if (referee) await pc.waitForTransactionReceipt({ hash: await referee.write.transferOwnership([to]) });
+    console.log(`Ownership offered to ${to}: the multisig must call acceptOwnership() on DegenChess${referee ? " and ChessReferee" : ""}`);
   }
 
   console.log("\nFor localhost, put this in .env.local. For Monad testnet, update src/deployments.ts and cre/referee/config.staging.json:");

@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import { useState } from "react";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { CONTRACT_ADDRESS, DISCORD_URL } from "../config";
+import { CONTRACT_ADDRESS, DISCORD_URL, EXPLORER_URL, IS_MAINNET } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { cleanName, NAME_HINT, NAME_RULE, useNames, useNameStatus } from "../lib/names";
 import { NameEditor } from "../components/NameEditor";
@@ -231,7 +231,9 @@ const Home: NextPage = () => {
           <div>
             <Wordmark />
             <p className="soft mt-2 max-w-sm text-sm">
-              Running on Monad testnet with test dollars. Nothing here is real money yet.
+              {IS_MAINNET
+                ? "Real money on Monad. 18 or older only. Set your own limits in your wallet, and play within them."
+                : "Running on Monad testnet with test dollars. Nothing here is real money yet."}
             </p>
           </div>
           <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Project links">
@@ -244,11 +246,14 @@ const Home: NextPage = () => {
             <a className="link" href="https://github.com/victor-onoja/degenChess" target="_blank" rel="noreferrer">
               Source
             </a>
-            <a className="link" href={`https://testnet.monadexplorer.com/address/${CONTRACT_ADDRESS}`} target="_blank" rel="noreferrer">
+            <a className="link" href={`${EXPLORER_URL}/address/${CONTRACT_ADDRESS}`} target="_blank" rel="noreferrer">
               Contract
             </a>
             <Link className="link" href="/stats">
               Open stats
+            </Link>
+            <Link className="link" href="/fair-play">
+              Fair play
             </Link>
             <Link className="link" href="/credits">
               Credits

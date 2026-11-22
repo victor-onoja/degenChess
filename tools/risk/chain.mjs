@@ -1,8 +1,8 @@
 // Reads games straight from the game contract (no indexer, no getLogs ranges): every game by id, in
 // multicall batches. Shared by the risk service and the metrics report.
 import { createPublicClient, defineChain, http, parseAbi } from "viem";
-import { monadTestnet } from "viem/chains";
-import { MONAD_TESTNET } from "../../src/deployments.ts";
+import { monad, monadTestnet } from "viem/chains";
+import { MONAD_MAINNET, MONAD_TESTNET } from "../../src/deployments.ts";
 
 export const chessAbi = parseAbi([
   "function gameCount() view returns (uint256)",
@@ -39,16 +39,18 @@ const localChain = defineChain({
   rpcUrls: { default: { http: ["http://127.0.0.1:8545"] } },
 });
 
-/** Chain and addresses from the environment, defaulting to the live Monad testnet deployment. */
+/** Chain and addresses from the environment: CHAIN=monad (mainnet), localhost, or Monad testnet by default. */
 export function target() {
   const local = process.env.CHAIN === "localhost";
-  const chain = local ? localChain : monadTestnet;
+  const mainnet = process.env.CHAIN === "monad";
+  const chain = local ? localChain : mainnet ? monad : monadTestnet;
+  const live = mainnet ? MONAD_MAINNET : MONAD_TESTNET;
   const rpc = process.env.RPC_URL ?? chain.rpcUrls.default.http[0];
   return {
     chain,
     rpc,
-    chess: process.env.CHESS_ADDRESS ?? (local ? undefined : MONAD_TESTNET.chess),
-    ratings: process.env.RATINGS_ADDRESS ?? (local ? undefined : MONAD_TESTNET.ratings),
+    chess: process.env.CHESS_ADDRESS ?? (local ? undefined : live.chess || undefined),
+    ratings: process.env.RATINGS_ADDRESS ?? (local ? undefined : live.ratings || undefined),
     public: createPublicClient({ chain, transport: http(rpc) }),
   };
 }

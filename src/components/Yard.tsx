@@ -11,6 +11,7 @@ import { useNames } from "../lib/names";
 import { useRatings } from "../lib/ratings";
 import { Rated } from "./Rated";
 import { withApproval } from "../lib/stake";
+import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { tournamentSeat, useTournamentList } from "../lib/tournaments";
 import { useWatcherCounts } from "../lib/watchers";
 import { Icon } from "./Icon";
@@ -42,6 +43,7 @@ function StartBoard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
   const stake = parseStake(stakeInput);
   const short = stake !== null && balance !== undefined && balance < stake;
   const limits = useLimits(address);
+  const stakingAllowed = useStakingAllowed();
   const capped = isCapped(limits);
   const overLimit = stake !== null && capped && stake > limits!.maxStake;
   const frozenFor = limits ? limits.frozenUntil - Math.floor(Date.now() / 1000) : 0;
@@ -108,11 +110,13 @@ function StartBoard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
       </div>
 
       <p className="soft mb-2 text-sm">You get a link to send your opponent. Whoever opens it can sit down in one tap.</p>
-      <button onClick={createGame} disabled={!hasAccount || stake === null || short || overLimit || frozenFor > 0 || busy !== null} className="act w-full">
+      <button onClick={createGame} disabled={!hasAccount || !stakingAllowed || stake === null || short || overLimit || frozenFor > 0 || busy !== null} className="act w-full">
         {busy ?? (hasAccount ? "Create Game" : "Press Play now to get started")}
       </button>
       <p className="soft mt-2 text-sm">
-        {frozenFor > 0 ? (
+        {stakingAllowed === false ? (
+          <span style={{ color: "var(--alert)" }}>{REGION_MESSAGE}</span>
+        ) : frozenFor > 0 ? (
           <span style={{ color: "var(--alert)" }}>Your account is paused for a fair-play review. It reopens in {formatWait(frozenFor)}.</span>
         ) : overLimit ? (
           <span style={{ color: "var(--alert)" }}>
