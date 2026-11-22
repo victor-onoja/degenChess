@@ -12,7 +12,9 @@ ARG REF=master
 ARG CACHE_BUST=0
 WORKDIR /app
 RUN git clone --depth 1 --branch "$REF" "$REPO" . \
-    && rm package.json package-lock.json && npm init -y >/dev/null && npm install --no-audit --no-fund viem@2.57.0
+    && rm package.json package-lock.json && npm init -y >/dev/null && npm pkg set type=module \
+    && npm install --no-audit --no-fund viem@2.57.0
+# type=module: the tools import src/deployments.ts as an ES module (npm init now writes type=commonjs).
 
 ENV STATE_FILE=/state/risk-state.json
 CMD ["node", "--no-warnings", "tools/risk/risk-watch.mjs"]
