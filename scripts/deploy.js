@@ -19,8 +19,13 @@ async function main() {
   const mainnet = hre.network.name === "monad";
   if (mainnet) {
     // Real money: refuse to guess. Every one of these must be given explicitly.
-    for (const v of ["PAYMENT_TOKEN", "RISK_OPERATOR", "OWNER_MULTISIG", "FORWARDER_ADDRESS"]) {
+    for (const v of ["PAYMENT_TOKEN", "RISK_OPERATOR", "OWNER_MULTISIG"]) {
       if (!process.env[v]) throw new Error(`${v} is required for a mainnet deploy (see docs/MAINNET.md)`);
+    }
+    // The referee: a Chainlink forwarder (ChessReferee behind a DON), or our own key as the arbiter
+    // (tools/referee-watch.mjs with REFEREE_MODE=arbiter), which costs nothing but gas.
+    if (!process.env.FORWARDER_ADDRESS && !process.env.REFEREE_ARBITER) {
+      throw new Error("set FORWARDER_ADDRESS (Chainlink) or REFEREE_ARBITER (the referee server's address) for a mainnet deploy");
     }
   }
   const moveTimeout = BigInt(process.env.MOVE_TIMEOUT_SECONDS || (local ? 300 : 24 * 60 * 60));
@@ -81,6 +86,11 @@ async function main() {
       await publicClient.waitForTransactionReceipt({ hash: await referee.write.setReporter([r, true]) });
     }
     console.log(`ChessReferee deployed to ${referee.address} (forwarder ${forwarder}) and set as arbiter`);
+  } else if (process.env.REFEREE_ARBITER) {
+    // No Chainlink: the referee server's key settles games itself.
+    const pc = await hre.viem.getPublicClient();
+    await pc.waitForTransactionReceipt({ hash: await chess.write.setArbiter([process.env.REFEREE_ARBITER]) });
+    console.log(`Arbiter: ${process.env.REFEREE_ARBITER} (referee server, REFEREE_MODE=arbiter)`);
   }
 
   // Usernames outlive game redeployments: reuse NAMES_ADDRESS when there is one.

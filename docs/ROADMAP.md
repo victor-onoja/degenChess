@@ -37,8 +37,7 @@ Two things erode this. One is gas: on mainnet, whoever pays for moves pays about
 - Risk service: done (engine agreement, collusion flags, auto-freeze, promotions). Running it on testnet now gets the fair-play flow shaken out with no real money at stake.
 - Mainnet engineering: a contract-wide cap on the total held, tournament prize pots through the hold, Monad mainnet and USDC config, no faucet.
 - Independent audit of the v9 contracts (AUDIT.md lists what changed and the questions).
-- Legal opinion on the launch markets ([LEGAL-BRIEF.md](LEGAL-BRIEF.md)), geofencing and terms to match.
-- **Nigeria first means a Lagos licence and a money route.** Reported 2026 Lagos fees are ₦100m a year per licence category plus an 11% levy on gross gaming revenue, and the CBN's November 2026 rules may rule out USDC for Nigerian retail players. Until the opinion lands, the cost of starting is unknown. It may need a backer, a licensed partner (a holder of an existing licence who hosts the game) or a first market outside Nigeria. Grants rarely pay licence fees.
+- Terms of use and a privacy notice.
 - Gas plan: measure the real cost per game on mainnet, then choose between player-paid gas and sponsored gas with a minimum stake.
 - Launch community: a waitlist in Discord, three communities (a club, a Discord server, a small streamer) booked for launch week, and a first Sunday cup with a real prize pot.
 
@@ -47,7 +46,6 @@ Two things erode this. One is gas: on mainnet, whoever pays for moves pays about
 **Test before raising the caps:** three months with no unresolved fair-play incident, 30%+ of a week's players back the next week, and fees covering running costs (gas sponsorship, referee, servers).
 
 - Launch at `awaychess.com` with real USDC, a tier-0 cap of $10, a 24-hour hold for new accounts, and a contract-wide limit on total value held.
-- Only in markets the legal opinion clears. A blocked region gets the free practice board and tournaments without prize pots.
 - Funding: ecosystem grants ([GRANT.md](GRANT.md)) for the audit, the Chainlink DON fee and launch prize pools. No token.
 - Weekly fixed-time events from day one, so the lobby is never empty when people arrive.
 

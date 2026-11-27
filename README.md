@@ -136,6 +136,8 @@ Every move is recorded on-chain, and turn order is enforced. That's also how the
 
 It does **not** check full chess legality in Solidity, because that is too expensive per move. A **Chainlink CRE workflow** is the referee instead ([cre/README.md](cre/README.md)): it fires on every move, replays the game with chess.js, and settles it through the `ChessReferee` contract. Checkmates and rule draws are declared automatically, and an illegal move forfeits the game, capture gains included. The owner can still call `arbitrate` as a fallback, and a stalled game ends on timeout.
 
+**Without Chainlink (mainnet at launch).** The same verdict code can settle games with no Chainlink fee: the referee server's key is made the game contract's `arbiter`, and `tools/referee-watch.mjs` with `REFEREE_MODE=arbiter` calls `arbitrate` itself. Players then trust that one key to call results honestly (every verdict is public and can be checked by replaying the moves), and the owner can replace it, or switch to a Chainlink DON, with one `setArbiter` call. Without any referee, games still end on time, by resignation or by agreement.
+
 Until the workflow runs on a Chainlink DON, its reports arrive through Chainlink's mock forwarder, which checks nothing. `ChessReferee` therefore only accepts a report whose transaction comes from an allowed reporter key (`setReporter`), until a workflow owner is set. The referee runs on a server ([deploy/referee](deploy/referee/README.md)); if the CRE CLI can't run there, it delivers the workflow's own verdict (`judge.ts`) itself, through the same forwarder.
 
 ### Fair play: trust tiers, payout holds and the risk service

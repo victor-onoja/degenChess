@@ -38,3 +38,22 @@ to be the contract owner, but the owner must allow it as a reporter:
 `REFEREE_REPORTERS`). The live server's key, `0xC25D50Ed673B3fC347ae00d1288213F8F3C7eA5C`, is allowed.
 
 Once the workflow is deployed to a Chainlink DON this container is no longer needed.
+
+## Mainnet without Chainlink (arbiter mode)
+
+On mainnet the referee can settle games itself, for gas only, with no Chainlink fee. Use a second folder so the testnet referee keeps running:
+
+```bash
+mkdir -p ~/awaychess-referee-mainnet && cd ~/awaychess-referee-mainnet
+# copy Dockerfile, compose.yml and update.sh from this folder, then:
+cat > .env <<'ENV'
+CHAIN=monad
+REFEREE_MODE=arbiter
+CHESS_ADDRESS=0x...        # the mainnet game contract
+CRE_ETH_PRIVATE_KEY=0x...  # a fresh wallet with a little real MON; its address was REFEREE_ARBITER at deploy
+ENV
+chmod 600 .env
+./update.sh
+```
+
+This key can settle any game that is still being played, so it lives only on this server and holds nothing but gas. If it is ever exposed, the owner replaces it at once with `setArbiter(<new address>)`. The same call switches to a Chainlink DON later.

@@ -16,7 +16,7 @@ Nothing real goes into the contracts until every box here is ticked. Owner: the 
 
 ## Money
 
-- [ ] Stake token: decided by the legal opinion. USDC on Monad may not be usable for Nigerian retail players under the CBN's November 2026 rules (see LEGAL-BRIEF.md, question C); a licensed naira stablecoin or naira via a licensed payment provider may be required. Take any token address from its issuer's official list.
+- [ ] Stake token: USDC on Monad. Take the address from Circle's official list, never from a search result.
 - [x] No faucet on mainnet (`/api/drip` refuses when `NEXT_PUBLIC_CHAIN=monad`); sign-up skips the first approval when a new account has no gas yet
 - [x] App config for mainnet: `NEXT_PUBLIC_CHAIN=monad`, addresses in `MONAD_MAINNET` (src/deployments.ts), USDC symbol, explorer links
 - [ ] A way in for people without crypto: a card-to-USDC on-ramp that allows skill-gaming merchants (check their terms first: many refuse gambling)
@@ -53,18 +53,18 @@ At a 5% fee on the pot, a decisive game earns 10% of one player's stake. If we s
 - [ ] Thresholds in `tools/risk/signals.mjs` calibrated on at least 200 real testnet games
 - [x] A written fair-play policy players can read: `/fair-play` (what is checked, holds, pauses, penalties, appeals, own limits)
 
-## Law and trust
+## Trust
 
-- [ ] Written legal opinion on the launch markets ([LEGAL-BRIEF.md](LEGAL-BRIEF.md)), Lagos questions A–F first
-- [ ] Company incorporated with the CAC, if the opinion says so (needed for a licence, payment providers and a bank account)
-- [ ] LSLGA licence (or whatever the opinion names), and a plan for players in other states and the FCT
-- [ ] KYC at sign-up if the licence requires it. The trust tier is the hook: verified accounts move to a tier with a stake cap, unverified ones stay at a cap of 0
-- [x] Geofencing mechanism: `ALLOWED_COUNTRIES` / `BLOCKED_COUNTRIES` (Vercel's country header) turn staking off outside the cleared markets; practice and watching stay open. The lists themselves come from the opinion.
-- [ ] Terms of use and privacy notice (written by the lawyer; Nigeria Data Protection Act 2023), age check (18+)
+- [ ] A company to hold the domain, payment-provider accounts and a bank account, when they're needed
+- [ ] KYC at sign-up if a payment provider or partner requires it. The trust tier is the hook: verified accounts move to a tier with a higher stake cap
+- [x] Country filter, off by default: `ALLOWED_COUNTRIES` / `BLOCKED_COUNTRIES` (Vercel's country header) can turn staking off in chosen countries; practice and watching stay open.
+- [ ] Terms of use and privacy notice, age check (18+)
 - [x] Responsible play: own stake limit and self-exclusion in the wallet ("Your limits")
 
 ## Running it
 
-- [ ] Referee on a Chainlink DON (quoted ~$7,200 a year), or the VPS referee with monitoring and a second reporter key
+- [x] A referee that needs no Chainlink: deploy with `REFEREE_ARBITER=<referee server address>` and run the watcher with `CHAIN=monad REFEREE_MODE=arbiter CHESS_ADDRESS=<game contract>` (see deploy/referee). It settles checkmates, rule draws and illegal moves by calling `arbitrate` itself, for gas only. Tested on a local chain.
+- [ ] Later, when fees cover it: a Chainlink DON (quoted ~$7,200 a year) behind `ChessReferee`, switched in with one `setArbiter` call
+- [ ] Referee server monitored (it's the one thing that ends checkmates automatically; games still end on time without it), and its arbiter key kept only on that server
 - [ ] `/api/health` checked by an uptime monitor, low-balance alerts going to Discord
 - [ ] Passkeys: mainnet lives at `awaychess.com`, a different hostname from testnet, so every account starts fresh. Say so clearly at launch.

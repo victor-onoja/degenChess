@@ -12,16 +12,24 @@
 // verdict itself, through the same mock forwarder to the same ChessReferee, using judge.ts (the
 // workflow's own verdict code). ChessReferee only accepts such reports from allowed reporter keys.
 // REFEREE_MODE=direct skips the workflow entirely; REFEREE_MODE=cre disables the fallback.
+//
+// REFEREE_MODE=arbiter needs no Chainlink at all: the signing key is the game contract's arbiter
+// (`setArbiter(<key address>)`) and calls `arbitrate` itself. That is how mainnet runs until a
+// Chainlink DON is worth its fee; switching later is one `setArbiter` call, no redeploy.
+// CHAIN=monad watches Monad mainnet; REFEREE_CONFIG points at its config (chessAddress at least).
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { concat, createPublicClient, createWalletClient, encodeAbiParameters, http, keccak256, pad, parseAbi, parseAbiItem, toHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { monadTestnet } from "viem/chains";
+import { monad, monadTestnet } from "viem/chains";
 import { judge } from "../cre/referee/judge.ts";
 
-const config = JSON.parse(readFileSync("cre/referee/config.staging.json", "utf8"));
-const pub = createPublicClient({ chain: monadTestnet, transport: http() });
+const config = JSON.parse(readFileSync(process.env.REFEREE_CONFIG ?? "cre/referee/config.staging.json", "utf8"));
+if (process.env.CHESS_ADDRESS) config.chessAddress = process.env.CHESS_ADDRESS;
+const localChain = { id: 31337, name: "Hardhat", nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: ["http://127.0.0.1:8545"] } } };
+const chain = process.env.CHAIN === "monad" ? monad : process.env.CHAIN === "localhost" ? localChain : monadTestnet;
+const pub = createPublicClient({ chain, transport: http(process.env.RPC_URL) });
 const abi = parseAbi([
   "function getMoves(uint256) view returns (uint16[])",
   "function getGame(uint256) view returns (address, address, uint256, uint256, uint256, uint8 status, uint8, address, uint64, uint256)",
@@ -29,7 +37,7 @@ const abi = parseAbi([
 const MOVE_MADE = parseAbiItem("event MoveMade(uint256 indexed gameId, address indexed player, uint16 move, uint8 captured, uint256 value)");
 const REASONS = ["", "illegal move", "checkmate", "stalemate", "insufficient material", "threefold repetition", "fifty-move rule"];
 const settling = new Set();
-const MODE = process.env.REFEREE_MODE ?? "auto"; // auto | cre | direct
+const MODE = process.env.REFEREE_MODE ?? (process.env.CHAIN === "monad" ? "arbiter" : "auto"); // auto | cre | direct | arbiter
 const MOCK_FORWARDER = process.env.FORWARDER_ADDRESS ?? "0xB9F79d863261869B234c481D1f9A7af84AeAd192";
 
 function signingKey() {
@@ -41,12 +49,29 @@ function signingKey() {
   }
 }
 
+/** Settles a game as the game contract's arbiter: no forwarder, no Chainlink. */
+async function deliverAsArbiter(gameId, verdict) {
+  const key = signingKey();
+  if (!key) throw new Error("no CRE_ETH_PRIVATE_KEY (the arbiter key)");
+  const account = privateKeyToAccount(key.startsWith("0x") ? key : `0x${key}`);
+  const wallet = createWalletClient({ account, chain, transport: http(process.env.RPC_URL) });
+  const hash = await wallet.writeContract({
+    address: config.chessAddress,
+    abi: parseAbi(["function arbitrate(uint256 gameId, uint8 result, bool forfeit)"]),
+    functionName: "arbitrate",
+    args: [gameId, verdict.result, verdict.forfeit],
+  });
+  const receipt = await pub.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error(`arbitrate reverted in ${hash}`);
+  return hash;
+}
+
 /** Delivers a verdict without the CRE CLI: the report the workflow would write, sent through the mock forwarder. */
 async function deliverDirect(gameId, verdict) {
   const key = signingKey();
   if (!key) throw new Error("no CRE_ETH_PRIVATE_KEY for direct delivery");
   const account = privateKeyToAccount(key.startsWith("0x") ? key : `0x${key}`);
-  const wallet = createWalletClient({ account, chain: monadTestnet, transport: http() });
+  const wallet = createWalletClient({ account, chain, transport: http(process.env.RPC_URL) });
   const body = encodeAbiParameters(
     [{ type: "uint256" }, { type: "uint8" }, { type: "bool" }, { type: "uint256" }, { type: "uint8" }],
     [gameId, verdict.result, verdict.forfeit, BigInt(verdict.ply), verdict.reason]
@@ -98,6 +123,14 @@ async function onMove(log) {
 
   settling.add(gameId);
   console.log(`game ${gameId}: ${REASONS[verdict.reason]} after move ${verdict.ply}`);
+  if (MODE === "arbiter") {
+    try {
+      return console.log(`game ${gameId}: settled as arbiter in ${await deliverAsArbiter(gameId, verdict)}`);
+    } catch (e) {
+      console.log(`game ${gameId}: arbiter delivery failed: ${e.shortMessage ?? e.message}`);
+      return settling.delete(gameId);
+    }
+  }
   if (MODE !== "direct") {
     console.log(`game ${gameId}: running the CRE workflow...`);
     const receipt = await pub.getTransactionReceipt({ hash: log.transactionHash });
