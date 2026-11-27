@@ -1,13 +1,13 @@
 # Mainnet readiness checklist
 
-Nothing real goes into the contracts until every box here is ticked. Owner: the founder. Status as of 22 November 2026.
+Nothing real goes into the contracts until every box here is ticked. Owner: the founder. Status as of 27 November 2026.
 
 ## Contracts
 
 - [x] Trust layer: tier caps, payout holds, bounded freeze, penalize (DegenChess v9, 50 contract tests)
 - [x] Responsible play in the contract: own stake limit (raise waits 24 h), self-exclusion (v10)
 - [x] Mainnet deploy path: `npx hardhat run scripts/deploy.js --network monad` refuses to run without `PAYMENT_TOKEN`, `RISK_OPERATOR`, `OWNER_MULTISIG` and `FORWARDER_ADDRESS`; sets the mainnet tier policy and the contract-wide cap, and offers ownership to the multisig
-- [ ] v10 (deployed to Monad testnet 22 November 2026) run there for at least four weeks with the risk service live
+- [ ] v11 (live on Monad testnet since 27 November 2026) run there for at least four weeks with the risk service live
 - [ ] Independent audit of DegenChess, ChessReferee, Tournaments, PlayerNames and ChessRatings, with findings fixed
 - [x] Tournament prize pots go through the payout hold (claimed with `claimPrizes`), and entry fees obey stake limits (v10)
 - [x] A contract-wide cap on total value held (`setMaxTotalHeld`; mainnet deploy default 5,000 USDC), raised by the owner as confidence grows (v10)
@@ -40,8 +40,8 @@ At a 5% fee on the pot, a decisive game earns 10% of one player's stake. If we s
 
 ## Fair play
 
-- [ ] Risk service running on the server with Stockfish (deploy/risk), alerts going to a channel someone reads daily
-- [ ] Mainnet tier policy, set with `risk-watch.mjs policy`:
+- [x] Risk service running on the server with Stockfish (deploy/risk), alerts going to Discord (since 27 November 2026). Someone has to read them daily.
+- [x] Mainnet tier policy, set by the mainnet deploy (change later with `risk-watch.mjs policy`):
 
   | Tier | Who | Max stake | Payout hold |
   | --- | --- | --- | --- |
