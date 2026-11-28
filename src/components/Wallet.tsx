@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { erc20Abi, isAddress, keccak256, parseUnits, toBytes, zeroAddress } from "viem";
 import { useBalance, useReadContract } from "wagmi";
-import { CHAIN, TOKEN_DECIMALS, TOKEN_SYMBOL } from "../config";
+import { CHAIN, RATINGS_ADDRESS, TOKEN_DECIMALS, TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { chessContract, tokenContract, useTokenState } from "../lib/contract";
 import { formatToken, sameAddress } from "../lib/format";
@@ -194,7 +194,8 @@ export function Wallet({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
-        <RatingLink />
+        {/* Hidden where no ratings register is deployed (mainnet, until one is). */}
+        {RATINGS_ADDRESS && <RatingLink />}
 
         <ResponsiblePlay />
 

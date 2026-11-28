@@ -192,6 +192,7 @@ tools/music/fetch.mjs        downloads the soundtrack from Wikimedia Commons
 deploy/referee/              the referee as a Docker service
 tools/risk/                  the risk service: fair-play signals, Stockfish client, watcher and admin commands
 deploy/risk/                 the risk service as a Docker service
+deploy/uptime/               cron watcher: posts to Discord when the site, referee or risk service is down or a wallet is low
 tools/metrics.mjs            players, retention, volume and fees from the contract (also /stats)
 src/lib/metrics.ts           the metric definitions, shared by the CLI and /api/metrics
 tools/brand/render.mjs       renders og.png and public/brand/* from the running app

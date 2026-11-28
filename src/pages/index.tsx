@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import { useState } from "react";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { CONTRACT_ADDRESS, DISCORD_URL, EXPLORER_URL, IS_MAINNET } from "../config";
+import { CONTRACT_ADDRESS, DISCORD_URL, EXPLORER_URL, IS_MAINNET, MAINNET_LIVE, MAINNET_URL, REFEREE_KIND, TESTNET_URL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { cleanName, NAME_HINT, NAME_RULE, useNames, useNameStatus } from "../lib/names";
 import { NameEditor } from "../components/NameEditor";
@@ -33,11 +33,44 @@ const FACTS = [
     term: "Settled as you play",
     text: "Each move is a transaction on Monad, confirmed in under a second. A capture pays the moment it lands, and if you lose you still keep what you took.",
   },
-  {
-    term: "A referee nobody can lean on",
-    text: "A Chainlink workflow replays every game. It pays out checkmates and draws on its own, and anyone who plays an illegal move forfeits everything.",
-  },
+  REFEREE_KIND === "chainlink"
+    ? {
+        term: "A referee nobody can lean on",
+        text: "A Chainlink workflow replays every game. It pays out checkmates and draws on its own, and anyone who plays an illegal move forfeits everything.",
+      }
+    : {
+        term: "A referee that replays every move",
+        text: "Our referee service replays every game as it is played. It pays out checkmates and draws on its own, and anyone who plays an illegal move forfeits everything. Its code is public, and every verdict is a transaction anyone can check.",
+      },
 ];
+
+const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+/** Passkeys belong to one hostname, so the two sites never share accounts. Says so where people sign up. */
+function FreshStart() {
+  if (IS_MAINNET)
+    return (
+      <p className="soft mt-2 text-sm">
+        Played on {host(TESTNET_URL)}? That account stays there. Make a new one here.{" "}
+        <Link className="link" href="/mainnet">
+          What&apos;s different
+        </Link>
+      </p>
+    );
+  if (!MAINNET_LIVE) return null;
+  return (
+    <p className="mt-2 text-sm font-bold">
+      Real money is live at{" "}
+      <a className="link" href={MAINNET_URL}>
+        {host(MAINNET_URL)}
+      </a>
+      . Accounts start fresh there.{" "}
+      <Link className="link" href="/mainnet">
+        What changes
+      </Link>
+    </p>
+  );
+}
 
 const Home: NextPage = () => {
   const router = useRouter();
@@ -141,6 +174,7 @@ const Home: NextPage = () => {
                     I have a passkey
                   </button>
                 </p>
+                <FreshStart />
               </>
             )}
           </div>
@@ -149,6 +183,7 @@ const Home: NextPage = () => {
 
       <main className="mx-auto max-w-[1240px] px-5 pb-24 sm:px-10">
         <section id="yard" className="scroll-mt-6 pt-16">
+          {hasAccount && !IS_MAINNET && <FreshStart />}
           {onboarding && (
             <p className="mt-6 max-w-xl font-bold">
               You&apos;re in. 1 passkey tap, {onboarding.seconds.toFixed(1)}s to your first transaction on Monad. No seed phrase,
@@ -210,13 +245,15 @@ const Home: NextPage = () => {
                 <span className="mark" style={{ ["--mark" as string]: "url(/brand/monad.svg)", width: "6.05em" }} />
               </a>
             </span>
-            <span>
-              Refereed by{" "}
-              <a href="https://chain.link/chainlink-runtime-environment" target="_blank" rel="noreferrer" aria-label="Chainlink CRE">
-                <span className="mark" style={{ ["--mark" as string]: "url(/brand/chainlink-mark.svg)", width: "1.15em" }} />
-                Chainlink CRE
-              </a>
-            </span>
+            {REFEREE_KIND === "chainlink" && (
+              <span>
+                Refereed by{" "}
+                <a href="https://chain.link/chainlink-runtime-environment" target="_blank" rel="noreferrer" aria-label="Chainlink CRE">
+                  <span className="mark" style={{ ["--mark" as string]: "url(/brand/chainlink-mark.svg)", width: "1.15em" }} />
+                  Chainlink CRE
+                </a>
+              </span>
+            )}
             <span>
               Ratings from{" "}
               <a href="https://www.chess.com" target="_blank" rel="noreferrer" aria-label="Chess.com">
@@ -255,6 +292,11 @@ const Home: NextPage = () => {
             <Link className="link" href="/fair-play">
               Fair play
             </Link>
+            {(IS_MAINNET || MAINNET_LIVE) && (
+              <Link className="link" href="/mainnet">
+                {IS_MAINNET ? "New here" : "Real money"}
+              </Link>
+            )}
             <Link className="link" href="/credits">
               Credits
             </Link>

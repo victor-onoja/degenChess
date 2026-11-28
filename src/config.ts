@@ -26,3 +26,14 @@ export const TOKEN_SYMBOL = process.env.NEXT_PUBLIC_TOKEN_SYMBOL ?? (IS_MAINNET 
 export const TOKEN_DECIMALS = Number(process.env.NEXT_PUBLIC_TOKEN_DECIMALS ?? 6);
 /** The testnet stake token (MockUSD) lets anyone mint; hide the faucet for a real stablecoin. */
 export const TOKEN_MINTABLE = !IS_MAINNET && process.env.NEXT_PUBLIC_TOKEN_MINTABLE !== "false";
+
+/** Where each network's site lives. Passkeys belong to a hostname, so accounts don't carry between them. */
+export const MAINNET_URL = process.env.NEXT_PUBLIC_MAINNET_URL ?? "https://awaychess.com";
+export const TESTNET_URL = process.env.NEXT_PUBLIC_TESTNET_URL ?? "https://test.awaychess.com";
+/** On the test site, point players at the real-money site. Off until launch: set NEXT_PUBLIC_MAINNET_LIVE=true. */
+export const MAINNET_LIVE = process.env.NEXT_PUBLIC_MAINNET_LIVE === "true";
+/**
+ * Who settles checkmates and draws: "chainlink" (the CRE workflow behind ChessReferee) or "server" (our
+ * referee service calling arbitrate). Mainnet launches with the server referee, so that is its default.
+ */
+export const REFEREE_KIND = (process.env.NEXT_PUBLIC_REFEREE ?? (IS_MAINNET ? "server" : "chainlink")) === "server" ? "server" : "chainlink";
