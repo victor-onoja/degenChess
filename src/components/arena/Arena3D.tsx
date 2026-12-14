@@ -22,6 +22,7 @@ import type { PieceSet } from "../../lib/pieceSet";
 const FIELD = "#08070d";
 const SQUARES = { light: "#5f4fd0", dark: "#35297f", lastLight: "#8a7bf0", lastDark: "#4c3db0" };
 const GOLD = "#ffc233";
+const PREMOVE = "#d1493b";
 const GOLD_GLOW = new THREE.Color(GOLD).multiplyScalar(2.2);
 const ALERT_GLOW = new THREE.Color("#ff5a45").multiplyScalar(1.6);
 const BODY_COLOR: Record<Color, string> = { w: "#efe5cf", b: "#1a1a26" };
@@ -403,12 +404,14 @@ function Board({
   selected,
   targets,
   lastMove,
+  premove,
   onPick,
   onPoint,
 }: {
   selected: Square | null;
   targets: Square[];
   lastMove: { from: Square; to: Square } | null;
+  premove: { from: Square; to: Square } | null;
   onPick: (square: Square) => void;
   onPoint: (point: THREE.Vector3) => void;
 }) {
@@ -435,9 +438,12 @@ function Board({
       {squares.map(({ square, x, z, dark }) => {
         const isLast = lastMove && (lastMove.from === square || lastMove.to === square);
         const isTarget = targets.includes(square);
+        const isPremove = premove && (premove.from === square || premove.to === square);
         const color =
           selected === square
             ? GOLD
+            : isPremove
+              ? PREMOVE
             : hovered === square && isTarget
               ? "#ffe08a"
               : isLast
@@ -722,6 +728,9 @@ export interface ArenaProps {
   movable: Color | null;
   legalTargets: (from: Square) => { to: Square; promotion: boolean }[];
   onMove: (from: Square, to: Square, promotion?: PieceSymbol) => void;
+  /** The move waiting to be played when the opponent has moved; a tap elsewhere cancels it. */
+  premove?: { from: Square; to: Square } | null;
+  onPremoveCancel?: () => void;
   /** A piece's worth as text, e.g. "0.77 tUSD". */
   captureLabel?: (kind: PieceSymbol) => string;
   /** Fill the parent element instead of rendering a square. */
@@ -854,6 +863,8 @@ function Scene({
   movable,
   legalTargets,
   onMove,
+  premove = null,
+  onPremoveCancel,
   captureLabel,
   attract = false,
   insets,
@@ -918,7 +929,10 @@ function Scene({
   }, [history, pieces]);
 
   const [selected, setSelected] = useState<Square | null>(null);
-  useEffect(() => setSelected(null), [history.length, movable]);
+  // A piece picked up for a premove stays picked when the opponent's move lands, unless it was taken.
+  useEffect(() => {
+    setSelected((s) => (s && movable && pieces.some((p) => p.alive && p.square === s && p.color === movable) ? s : null));
+  }, [pieces, movable]);
   const targets = useMemo(() => (selected ? legalTargets(selected) : []), [selected, legalTargets]);
 
   // Drag and drop: press on one of your pieces, carry it, let go on a highlighted square.
@@ -975,6 +989,7 @@ function Scene({
       else onMove(selected, square);
       return;
     }
+    if (premove) onPremoveCancel?.();
     const own = pieces.find((p) => p.alive && p.square === square && p.color === movable);
     if (own) sfx.select();
     setSelected(own ? square : null);
@@ -1026,7 +1041,7 @@ function Scene({
 
       <Motes />
       <Multiverse />
-      <Board selected={selected} targets={targets.map((t) => t.to)} lastMove={lastMove} onPick={pick} onPoint={pointAt} />
+      <Board selected={selected} targets={targets.map((t) => t.to)} lastMove={lastMove} premove={premove} onPick={pick} onPoint={pointAt} />
       {pieces.map((piece) => (
         <Piece
           key={`${piece.id}-${piece.kind}`}

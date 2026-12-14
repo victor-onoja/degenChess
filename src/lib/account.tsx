@@ -38,6 +38,9 @@ interface Identity {
   gameKey: `0x${string}`;
 }
 
+/** "moves": no message unless it fails, so a blitz game isn't buried in them. "all": no message either way. */
+type Quiet = "moves" | "all";
+
 interface AccountContext {
   /** The player's money address (their identity in games). Null until first unlock on this device. */
   address: `0x${string}` | null;
@@ -57,7 +60,7 @@ interface AccountContext {
   lock: () => void;
   signOut: () => void;
   /** Prompt-free: signed by the in-memory game key. */
-  sendGame: (label: string, call: Call) => Promise<TransactionReceipt | null>;
+  sendGame: (label: string, call: Call, quiet?: Quiet) => Promise<TransactionReceipt | null>;
   /** Re-prompts for the passkey, then signs the calls in order with the money key. */
   sendMoney: (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>) => Promise<TransactionReceipt | null>;
   /** MON to attach to createGame/joinGame so the game key can pay for a full game of moves. */
@@ -209,18 +212,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [lock]);
   useEffect(() => () => game.current?.end(), []);
 
-  /** Runs `job`, reporting progress through one toast. */
+  /** Runs `job`, reporting progress through one toast. A quiet job leaves refreshing to the caller. */
   const track = useCallback(
-    async <T,>(label: string, job: () => Promise<T>): Promise<T | null> => {
+    async <T,>(label: string, job: () => Promise<T>, quiet?: Quiet): Promise<T | null> => {
       setBusy(label);
-      const id = toast.loading(`${label}...`);
+      const id = quiet ? "" : toast.loading(`${label}...`);
       try {
         const result = await job();
+        if (quiet) return result;
         toast.update(id, { render: `${label}: done`, type: "success", isLoading: false, autoClose: 3000 });
         await queryClient.invalidateQueries();
         return result;
       } catch (e) {
         const message = e instanceof BaseError ? shortError(e) : passkeyErrorMessage(e);
+        if (quiet === "moves") toast.error(`${label} failed: ${message}`, { autoClose: 8000 });
+        if (quiet) return null;
         toast.update(id, { render: `${label} failed: ${message}`, type: "error", isLoading: false, autoClose: 8000 });
         return null;
       } finally {
@@ -299,13 +305,17 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [lock]);
 
   const sendGame = useCallback(
-    (label: string, call: Call) =>
-      track(label, async () => {
-        const session = game.current;
-        if (!session) throw new Error("Unlock with your passkey first.");
-        lastActivity.current = Date.now();
-        return write(session.account, call);
-      }),
+    (label: string, call: Call, quiet?: Quiet) =>
+      track(
+        label,
+        async () => {
+          const session = game.current;
+          if (!session) throw new Error("Unlock with your passkey first.");
+          lastActivity.current = Date.now();
+          return write(session.account, call);
+        },
+        quiet
+      ),
     [track]
   );
 

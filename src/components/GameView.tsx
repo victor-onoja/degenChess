@@ -6,8 +6,10 @@ import { Chessboard } from "react-chessboard";
 import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 import { TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
-import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useFeeBps, useGame, useLimits } from "../lib/contract";
+import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useFeeBps, useLimits } from "../lib/contract";
+import { useLiveGame } from "../lib/live";
 import { encodeMove, replay } from "../lib/moves";
+import { castleTarget, kingSquare, premoveTargets, resolvePremove, type Premove } from "../lib/premove";
 import { describeClock, formatClock, useNow } from "../lib/clock";
 import { formatBps, formatDuration, formatToken, sameAddress, ZERO_ADDRESS } from "../lib/format";
 import { useNames } from "../lib/names";
@@ -28,18 +30,24 @@ import { useRatings } from "../lib/ratings";
 import { Rated } from "./Rated";
 import { useWatchers } from "../lib/watchers";
 import { FeedbackLink } from "./Feedback";
+import { GameReview } from "./GameReview";
 import { ShareButton } from "./ShareButton";
 import { MoveList } from "./MoveList";
 import { BOARD_PIECES } from "./boardPieces";
 
+const PIECE_NAMES: Record<PieceSymbol, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 const WEIGHT: Record<string, bigint> = { p: 1n, n: 3n, b: 3n, r: 5n, q: 9n };
 const Arena3D = dynamic(() => import("./arena/Arena3D"), { ssr: false });
 const VIEW_PREF = "degenchess.view"; // the view you play in
 const WATCH_PREF = "degenchess.watchView"; // the view you watch other people's games in
 type ViewMode = "3d" | "2d" | "split";
+/** Somewhere a piece can go. `hidden` ones work but aren't marked on the board. */
+type Target = { to: Square; promotion: boolean; hidden?: boolean };
 
 const LOW_MOVE_GAS = parseEther("0.03"); // about three moves left
-
+const CLAIM_AFTER = 2; // seconds past a fallen flag before claiming: our clock and the chain's can differ a little
+const CLAIM_RETRY = 4;
+const CLAIM_TRIES = 5;
 
 export function GameView({
   gameId,
@@ -56,15 +64,10 @@ export function GameView({
   const account = useDegenAccount();
   const { unlocked, gameKey, busy: pending, sendGame, sendMoney, gameKeyTopUp } = account;
   const address = account.address ?? undefined;
-  const { game: info, isLoading } = useGame(gameId);
+  // The seats, the moves, the clocks and the game keys, read together. When someone joins, the seats (and
+  // the keys with them) can swap, and the creator must see their key under their new colour at once.
+  const { game: info, moves, clock, gameKeys, isLoading, refetch: refreshGame } = useLiveGame(gameId);
   const now = useNow();
-
-  const { data: moves } = useReadContract({
-    ...chessContract,
-    functionName: "getMoves",
-    args: [gameId],
-    query: { refetchInterval: POLL_MS },
-  });
   const { data: withdrawn } = useReadContract({ ...chessContract, functionName: "getWithdrawn", args: [gameId] });
   // Fair-play limits: a new account's winnings wait out a hold, and its stakes are capped.
   const limits = useLimits(address);
@@ -79,14 +82,6 @@ export function GameView({
   const { data: moveTimeout } = useReadContract({ ...chessContract, functionName: "moveTimeout" });
   // The side the creator chose (0 white, 1 black, 2 random); it only matters until someone joins.
   const { data: creatorSide } = useReadContract({ ...chessContract, functionName: "getCreatorSide", args: [gameId] });
-  // Re-read as the game goes on: when someone joins, the seats (and the keys with them) can swap, and a
-  // creator who chose Black or a coin flip must see their key under their new colour without reloading.
-  const { data: gameKeys, refetch: refetchKeys } = useReadContract({
-    ...chessContract,
-    functionName: "getGameKeys",
-    args: [gameId],
-    query: { refetchInterval: POLL_MS },
-  });
   // When a game this player is in ends while they are here, the result is reported to the team's
   // channel (the server reads the game itself; this only says which one). Failure is silent.
   const statusBefore = useRef<Status | null>(null);
@@ -98,18 +93,8 @@ export function GameView({
       void fetch("/api/announce", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: gameId.toString() }) }).catch(() => undefined);
     }
   }, [info?.status, info, address, gameId]);
-  // And at once when the seats are known, so whoever was just seated as White can move straight away.
-  useEffect(() => {
-    void refetchKeys();
-  }, [info?.status, info?.white, info?.black, refetchKeys]);
   // When a referee (the Chainlink CRE workflow's contract) is registered, finished games settle themselves.
   const { data: arbiter } = useReadContract({ ...chessContract, functionName: "arbiter" });
-  const { data: clock } = useReadContract({
-    ...chessContract,
-    functionName: "getClock",
-    args: [gameId],
-    query: { refetchInterval: POLL_MS },
-  });
   // An open tournament game seats only that player's tournament opponents.
   const { list: tournaments } = useTournamentList(12, info?.status === Status.Open);
   const seat =
@@ -175,6 +160,19 @@ export function GameView({
     return () => window.removeEventListener("keydown", key);
   }, [step, viewPly, history.length]);
 
+  // The flat board's sounds (the 3D board makes its own, timed to the pieces).
+  const soundless = useRef(false);
+  const heard = useRef(liveHistory.length);
+  useEffect(() => {
+    const landed = liveHistory.length === heard.current + 1 ? liveHistory[liveHistory.length - 1] : null;
+    heard.current = liveHistory.length;
+    if (!landed || soundless.current) return;
+    if (landed.captured) {
+      sfx.hit();
+      sfx.coins(0.15);
+    } else sfx.land();
+  }, [liveHistory]);
+
   // The armies talk as moves land, and warn you once when your clock is nearly out.
   useVoices(liveHistory, pieceSet === "armies" && !viewing, info?.status === Status.Active);
   // Music keeps you company while you wait for an opponent; once the game is on it is quiet unless
@@ -225,12 +223,32 @@ export function GameView({
   // The square picked on the flat board for tap-to-move, and a pending promotion choice.
   const [picked, setPicked] = useState<Square | null>(null);
   const [promotionTo, setPromotionTo] = useState<Square | null>(null);
+  // Circles drawn with the right mouse button, and the side of the board you sit on when flipped.
+  const [marks, setMarks] = useState<Square[]>([]);
+  const [flipped, setFlipped] = useState(false);
+  const [premove, setPremove] = useState<Premove | null>(null);
+  const mySide = !info ? null : sameAddress(address, info.white) ? "w" : sameAddress(address, info.black) ? "b" : null;
   useEffect(() => {
-    setPicked(null);
+    // A piece picked up for a premove stays picked when the opponent's move lands, unless it was taken.
+    setPicked((s) => (s && game.get(s)?.color === mySide ? s : null));
     setPromotionTo(null);
-  }, [history.length]);
+    setMarks([]);
+  }, [game, mySide]);
+  // What has to happen by itself once a render has settled (below): a premove falling due, a win on time.
+  const afterRender = useRef<(() => void) | null>(null);
+  afterRender.current = null;
+  useEffect(() => {
+    afterRender.current?.();
+  });
+  const claim = useRef({ ply: -1, tries: 0, next: 0 });
   const legalTargets = useCallback(
-    (from: Square) => game.moves({ square: from, verbose: true }).map((m) => ({ to: m.to, promotion: !!m.promotion })),
+    (from: Square): Target[] =>
+      game.moves({ square: from, verbose: true }).flatMap((m) => {
+        const target = { to: m.to, promotion: !!m.promotion };
+        // Castling also works by putting the king on its own rook.
+        const rook = m.flags.includes("k") ? "h" : m.flags.includes("q") ? "a" : null;
+        return rook ? [target, { to: (rook + m.to[1]) as Square, promotion: false, hidden: true }] : [target];
+      }),
     [game]
   );
 
@@ -302,6 +320,7 @@ export function GameView({
   // While a game waits, the creator is stored as White; show them where they will actually sit.
   const waitingAsBlack = info.status === Status.Open && Number(creatorSide ?? 0) === 1;
   const seatColor = waitingAsBlack && myColor === "w" ? "b" : myColor;
+  const orientation = flipped === (seatColor === "b") ? "w" : "b";
   const active = info.status === Status.Active;
   // Out of time on the clock: the game is over in all but name until the win is claimed.
   const turn = game.turn();
@@ -323,51 +342,88 @@ export function GameView({
   lowTime.current.left = clockOn && myColor ? clockLeft[myColor] : Infinity;
   if (lowTime.current.left > 20) lowTime.current.warned = false;
   const pieceValue = (t: string) => (info.stake * (WEIGHT[t] ?? 0n)) / 39n;
-  const canMove = myTurn && keyReady && pending === null && illegalAt === null && !game.isGameOver() && !flagFell && !viewing;
+  const canMove = myTurn && keyReady && pending === null && !pendingMove && illegalAt === null && !game.isGameOver() && !flagFell && !viewing;
+  // While the opponent thinks (or your own last action confirms) you can line up the next move.
+  const ahead = pendingMove ? new Chess(pendingMove.fen) : game;
+  const canPremove = active && keyReady && myColor !== null && (ahead.turn() !== myColor || pending !== null) && illegalAt === null && !ahead.isGameOver() && !flagFell && !viewing;
+  const boardTargets = (from: Square): Target[] =>
+    canMove ? legalTargets(from) : canPremove ? premoveTargets(ahead, from).map((to) => ({ to, promotion: false })) : [];
 
   async function submitMove(from: Square, to: Square, promotion?: string) {
     const next = new Chess(game.fen());
     let move;
     try {
-      move = next.move({ from, to, promotion });
+      move = next.move({ from, to: castleTarget(game, from, to), promotion });
     } catch {
       return false; // illegal: snap the piece back
     }
     setOptimistic({ ply: history.length, fen: next.fen(), move });
-    const ok = await sendGame(`Move ${move.san}`, {
-      ...chessContract,
-      functionName: "makeMove",
-      args: [gameId, encodeMove(move)],
-    });
+    const ok = await sendGame(`Move ${move.san}`, { ...chessContract, functionName: "makeMove", args: [gameId, encodeMove(move)] }, "moves");
     if (!ok) setOptimistic(null);
+    void refreshGame();
     return true;
   }
 
+  /** A move made on either board: played now on your turn, kept for later on your opponent's. */
+  function handleMove(from: Square, to: Square, promotion?: string) {
+    setPicked(null);
+    if (canMove) void submitMove(from, to, promotion);
+    else if (canPremove) setPremove({ from, to, ply: liveHistory.length + (ahead.turn() === myColor ? 0 : 1) });
+  }
+
+  afterRender.current = () => {
+    if (premove) {
+      if (!active || history.length > premove.ply) setPremove(null);
+      else if (history.length === premove.ply && canMove) {
+        setPremove(null);
+        const due = resolvePremove(game, premove);
+        if (due) void submitMove(due.from, due.to, due.promotion);
+        return;
+      }
+    }
+    // The opponent's time is up: claim the win without making the player press anything. A game that is
+    // already over on the board is left to the referee, who may be about to call it a draw.
+    if (!clockOn || !active || !myColor || myTurn || !keyReady || pending !== null || pendingMove || illegalAt !== null || game.isGameOver()) return;
+    if (timeLeft > -CLAIM_AFTER) return;
+    const c = claim.current.ply === history.length ? claim.current : (claim.current = { ply: history.length, tries: 0, next: 0 });
+    if (c.tries >= CLAIM_TRIES || now < c.next) return;
+    c.tries++;
+    c.next = now + CLAIM_RETRY;
+    void sendGame("Claim timeout win", { ...chessContract, functionName: "claimTimeout", args: [gameId] }, "all").then(() => refreshGame());
+  };
+
   // Tap to move on the flat board: tap one of your pieces, then a highlighted square.
-  const pickedTargets = picked && canMove ? legalTargets(picked) : [];
+  const pickedTargets = picked ? boardTargets(picked) : [];
 
   function onSquareClick(square: Square) {
-    if (!canMove) return;
+    setMarks([]);
+    if (!canMove && !canPremove) return;
     const target = picked ? pickedTargets.find((t) => t.to === square) : undefined;
     if (picked && target) {
       if (target.promotion) return setPromotionTo(square);
-      setPicked(null);
-      void submitMove(picked, square);
-      return;
+      return handleMove(picked, square);
     }
-    const piece = game.get(square);
+    setPremove(null);
+    const piece = ahead.get(square);
     setPicked(piece && piece.color === myColor && square !== picked ? square : null);
   }
 
+  const premoveText = premove && `Premove: ${PIECE_NAMES[ahead.get(premove.from)?.type ?? "p"]} to ${premove.to}`;
   const lastMove = arenaHistory[arenaHistory.length - 1];
   const squareStyles: Record<string, CSSProperties> = {};
   if (lastMove) {
     squareStyles[lastMove.from] = { boxShadow: "inset 0 0 0 3px rgba(241, 233, 214, 0.45)" };
     squareStyles[lastMove.to] = { boxShadow: "inset 0 0 0 3px rgba(241, 233, 214, 0.9)" };
   }
+  const shownGame = viewing && viewedFen ? new Chess(viewedFen) : ahead;
+  const checked = shownGame.inCheck() ? kingSquare(shownGame, shownGame.turn()) : null;
+  if (checked) squareStyles[checked] = { background: "radial-gradient(circle, rgba(255, 90, 69, 0.95) 25%, rgba(255, 90, 69, 0) 75%)" };
+  for (const s of marks) squareStyles[s] = { ...squareStyles[s], boxShadow: "inset 0 0 0 4px var(--alert)" };
+  if (premove) for (const s of [premove.from, premove.to]) squareStyles[s] = { backgroundColor: "rgba(209, 73, 59, 0.85)" };
   if (picked) squareStyles[picked] = { boxShadow: "inset 0 0 0 4px #ffc233" };
   for (const t of pickedTargets) {
-    squareStyles[t.to] = game.get(t.to)
+    if (t.hidden) continue;
+    squareStyles[t.to] = ahead.get(t.to)
       ? { background: "radial-gradient(circle, transparent 58%, rgba(255, 194, 51, 0.85) 60%)" }
       : { background: "radial-gradient(circle, rgba(255, 194, 51, 0.9) 18%, transparent 20%)" };
   }
@@ -376,15 +432,25 @@ export function GameView({
   const boardProps = {
     id: `game-${gameId}`,
     position: viewedFen ?? pendingMove?.fen ?? game.fen(),
-    boardOrientation: (seatColor === "b" ? "black" : "white") as "white" | "black",
-    arePiecesDraggable: canMove,
+    boardOrientation: (orientation === "b" ? "black" : "white") as "white" | "black",
+    animationDuration: 150,
+    customArrowColor: "#ffc233",
+    arePiecesDraggable: canMove || canPremove,
     isDraggablePiece: ({ piece }: { piece: string }) => piece[0] === myColor,
-    onPieceDragBegin: () => setPicked(null),
+    onPieceDragBegin: (_: string, from: Square) => setPicked(from), // shows where it can go
     onPieceDrop: (from: Square, to: Square) => {
-      void submitMove(from, to);
-      return true;
+      if (!boardTargets(from).some((t) => t.to === to)) return false;
+      handleMove(from, to);
+      return canMove; // a premove leaves the piece where it is until it is played
     },
+    // The library asks which piece to promote to. A premove always takes a queen.
+    onPromotionCheck: (from: Square, to: Square, piece: string) =>
+      !canPremove && piece[1] === "P" && (piece[0] === "w" ? from[1] === "7" && to[1] === "8" : from[1] === "2" && to[1] === "1") && Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) <= 1,
     onSquareClick,
+    onSquareRightClick: (square: Square) => {
+      if (premove) return setPremove(null);
+      setMarks((m) => (m.includes(square) ? m.filter((s) => s !== square) : [...m, square]));
+    },
     showPromotionDialog: promotionTo !== null,
     promotionToSquare: promotionTo,
     onPromotionPieceSelect: (piece?: string, from?: Square, to?: Square) => {
@@ -515,6 +581,7 @@ export function GameView({
   const splitFits = midSize.width === 0 || splitWidth >= 260;
   const wanted: ViewMode = myColor === null ? (views.watch ?? "3d") : (views.play ?? (views.phone ? "2d" : "3d"));
   const mode: ViewMode = wanted === "split" && !splitFits ? "3d" : wanted;
+  soundless.current = mode !== "2d" || viewing;
   // The one-line dock is only used mid-game when nothing needs the player's attention.
   const needsAttention =
     !(active && myColor && keyReady) || boardNotice !== null || lowMoveGas || drawOfferedByOpponent || flagFell;
@@ -531,10 +598,12 @@ export function GameView({
           pawnLook={Number(gameId % 1000n)}
           onSetChange={focus ? undefined : setPieceSet}
           history={arenaHistory}
-          orientation={seatColor ?? "w"}
-          movable={canMove && !pendingMove ? myColor : null}
-          legalTargets={legalTargets}
-          onMove={(from, to, promotion) => void submitMove(from, to, promotion)}
+          orientation={orientation}
+          movable={canMove || canPremove ? myColor : null}
+          legalTargets={boardTargets}
+          onMove={handleMove}
+          premove={premove}
+          onPremoveCancel={() => setPremove(null)}
           captureLabel={(kind: PieceSymbol) => `+${formatToken(pieceValue(kind))} ${TOKEN_SYMBOL}`}
         />
       )}
@@ -700,10 +769,12 @@ export function GameView({
                 set={pieceSet}
                 pawnLook={Number(gameId % 1000n)}
                 history={arenaHistory}
-                orientation={seatColor ?? "w"}
-                movable={canMove && !pendingMove ? myColor : null}
-                legalTargets={legalTargets}
-                onMove={(from, to, promotion) => void submitMove(from, to, promotion)}
+                orientation={orientation}
+                movable={canMove || canPremove ? myColor : null}
+                legalTargets={boardTargets}
+                onMove={handleMove}
+                premove={premove}
+                onPremoveCancel={() => setPremove(null)}
                 captureLabel={(kind: PieceSymbol) => `+${formatToken(pieceValue(kind))} ${TOKEN_SYMBOL}`}
               />
             </div>
@@ -722,13 +793,21 @@ export function GameView({
             <p className="min-w-0 flex-1 truncate text-center text-sm">
               {viewing
                 ? `Move ${viewPly} of ${history.length}${viewPly! > 0 ? ` · ${history[viewPly! - 1].san}` : ""}`
+                : premoveText
+                  ? premoveText
                 : pending
                   ? `${pending}...`
                   : `${myTurn ? "Your move" : `Waiting for ${label(opponent)}`}${lastMove ? ` · last ${lastMove.san}` : ""}`}
             </p>
-            <button className="ghost !min-w-[40px] !px-0" aria-label="Next move" disabled={!viewing} onClick={() => step((viewPly ?? history.length) + 1)}>
-              <Icon name="next" size={18} />
-            </button>
+            {premove ? (
+              <button className="ghost" onClick={() => setPremove(null)}>
+                Cancel
+              </button>
+            ) : (
+              <button className="ghost !min-w-[40px] !px-0" aria-label="Next move" disabled={!viewing} onClick={() => step((viewPly ?? history.length) + 1)}>
+                <Icon name="next" size={18} />
+              </button>
+            )}
             <button className="ghost" aria-label="Open panel" title="Offer a draw, resign, the moves" onClick={() => setDockOpen(true)}>
               <Icon name="more" />
             </button>
@@ -769,6 +848,9 @@ export function GameView({
               </button>
               <button className="ghost !min-w-[40px] !px-0" aria-label="Last move" disabled={!viewing} onClick={() => step(history.length)}>
                 <Icon name="last" size={18} />
+              </button>
+              <button className="ghost !min-w-[40px] !px-0" aria-label="Flip the board" title="Flip the board" onClick={() => setFlipped(!flipped)}>
+                <Icon name="flip" size={18} />
               </button>
               {viewing && active && (
                 <button className="act act--sm act--bone" onClick={() => step(history.length)}>
@@ -888,7 +970,7 @@ export function GameView({
                 <div className="text-center">
                   <p className="text-lg font-bold">{myTurn ? "You ran out of time" : `${label(opponent)} ran out of time`}</p>
                   <p className="soft text-sm">
-                    {myTurn ? `${label(opponent)} can now claim the win.` : "Claim the win to settle the board."}
+                    {myTurn ? `${label(opponent)} wins on time.` : "Claiming the win for you. If nothing happens, press the button."}
                   </p>
                 </div>
               )}
@@ -904,7 +986,9 @@ export function GameView({
               {!flagFell && (
               <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 soft truncate text-sm">
-                  {pending
+                  {premoveText
+                    ? premoveText
+                    : pending
                     ? `${pending}...`
                     : myTurn
                       ? "Your move - tap a piece."
@@ -935,6 +1019,7 @@ export function GameView({
                   {info.result === Result.Draw ? "Balances above are final payouts. Draws are free." : `Balances above are final payouts after the ${formatBps(gameFee)} fee.`}
                 </span>
               </p>
+              <GameReview history={history} />
               <ShareButton gameId={gameId} text={sharePitch} label="Share this game" className="ghost w-full" />
               {myColor && (
                 <button

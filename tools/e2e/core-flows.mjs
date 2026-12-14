@@ -172,7 +172,7 @@ await phone.page.getByRole("button", { name: "Last move" }).click();
 await phone.page.locator('[data-square="f8"] [data-piece="bK"]').waitFor({ timeout: 10000 });
 check(true, "Last move returns to the final position");
 
-step("Out of time: Black lets the clock run out, White claims the win");
+step("Out of time: Black lets the clock run out, White wins");
 const url2 = await createGame(desk, "3 + 2");
 await join(phone, url2);
 ply = 0;
@@ -192,9 +192,8 @@ check((await phone.page.getByRole("button", { name: "Resign", exact: true }).cou
 check((await phone.page.getByRole("button", { name: "Offer draw", exact: true }).count()) === 0, "nor Offer draw");
 await shot(phone, "out-of-time-phone");
 await shot(desk, "claim-desktop");
-await click(desk, "Claim win on timeout");
-await desk.page.getByText("Finished - White wins").waitFor({ timeout: 60000 });
-check(true, "White wins on time after claiming");
+await desk.page.getByText("Finished - White wins").waitFor({ timeout: 60000 }); // claimed without pressing anything
+check(true, "White wins on time by itself");
 
 step("Choosing a side: the creator plays Black");
 const url3 = await createGame(desk, "5 + 3", "Black");

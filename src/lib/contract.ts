@@ -43,16 +43,6 @@ export function toGameInfo(
   return { white, black, stake, whiteBalance, blackBalance, status, result, drawOfferedBy, lastMoveAt, moveCount };
 }
 
-export function useGame(gameId: bigint | null) {
-  const query = useReadContract({
-    ...chessContract,
-    functionName: "getGame",
-    args: gameId !== null ? [gameId] : undefined,
-    query: { enabled: gameId !== null, refetchInterval: POLL_MS },
-  });
-  return { ...query, game: query.data ? toGameInfo(query.data) : undefined };
-}
-
 /** The connected wallet's token balance and allowance for the chess contract. */
 export function useTokenState() {
   const { address } = useDegenAccount();
