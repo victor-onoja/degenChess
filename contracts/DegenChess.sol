@@ -432,16 +432,21 @@ contract DegenChess is ReentrancyGuard {
         else revert NotPlayer();
     }
 
-    /// @notice The player who is NOT on move wins if their opponent stalls past the timeout.
+    /// @notice When the player on move runs out of time, the other player wins, or it is a draw if they
+    ///         have too little left to checkmate with (see `_canMate`). Either player can claim the draw:
+    ///         someone down to a bare king may have nothing left to collect, and must not be able to
+    ///         keep the other's money waiting.
     function claimTimeout(uint256 _gameId) external nonReentrant {
         Game storage g = games[_gameId];
         if (g.status != Status.Active) revert WrongStatus();
         bool whiteToMove = g.moves.length % 2 == 0;
         address waiting = whiteToMove ? g.black : g.white;
-        if (_playerFor(g, msg.sender) != waiting) revert NotPlayer();
+        bool draw = !_canMate(g.board, whiteToMove ? BLACK : 0);
+        address caller = _playerFor(g, msg.sender);
+        if (caller != waiting && (!draw || caller == address(0))) revert NotPlayer();
         uint256 limit = g.clockBase != 0 ? (whiteToMove ? g.whiteTime : g.blackTime) : moveTimeout;
         if (block.timestamp < g.lastMoveAt + limit) revert TimeoutNotReached();
-        _finish(_gameId, whiteToMove ? Result.BlackWins : Result.WhiteWins, false);
+        _finish(_gameId, draw ? Result.Draw : whiteToMove ? Result.BlackWins : Result.WhiteWins, false);
     }
 
     function offerDraw(uint256 _gameId) external nonReentrant {
@@ -857,6 +862,20 @@ contract DegenChess is ReentrancyGuard {
             g.blackBalance += value;
             g.blackGains += value;
         }
+    }
+
+    /// @dev Whether a side has enough to checkmate with: not with a king alone, nor a king and one knight
+    ///      or bishop. Two minor pieces count as enough, whatever they are. Only this side is looked at.
+    function _canMate(uint256 _board, uint8 _color) internal pure returns (bool) {
+        uint256 minors;
+        for (uint256 i = 0; i < 64; i++) {
+            uint8 piece = _at(_board, i);
+            if (piece == 0 || (piece & BLACK) != _color) continue;
+            uint8 kind = piece & 7;
+            if (kind == PAWN || kind == ROOK || kind == QUEEN) return true;
+            if (kind != KING && ++minors == 2) return true;
+        }
+        return false;
     }
 
     function _finish(uint256 _gameId, Result _result, bool _forfeit) internal {

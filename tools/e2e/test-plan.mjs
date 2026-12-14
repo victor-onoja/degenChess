@@ -137,6 +137,8 @@ async function expand(p) {
   await more.or(button(p, "Resign")).first().waitFor({ timeout: 30000 }).catch(() => {});
   if ((await button(p, "Shrink panel").count()) === 0 && (await more.count())) await more.click();
 }
+/** A local chain's clock runs ahead (at least a second per block), so a payout can look held for a while. */
+const soon = (b) => b.first().waitFor({ timeout: 90000 }).then(() => true, () => false);
 async function withdraw(p) {
   await press(p, /^Withdraw [\d.]+ tUSD$/);
   await button(p, "Withdrawn").waitFor({ timeout: 60000 });
@@ -168,7 +170,7 @@ await see("1.1", A, "Every piece has skin in the game.");
 check("1.1", (await A.page.locator("header .wordmark").innerText()).includes("Away Chess"), "the logo reads Away Chess on a signed-out phone");
 const foot = await text(A, "footer");
 check("1.3", ["Feedback", "Source", "Contract", "Credits"].every((l) => foot.includes(l)), `footer has Feedback, Source, Contract, Credits (${foot.slice(-60)})`);
-check("1.3", (await A.page.getByRole("heading", { name: "Start a board" }).count()) === 1 && (await button(A, /^Waiting \d+$/).count()) === 1 && (await button(A, /^Live \d+$/).count()) === 1 && (await button(A, /^Finished \d+$/).count()) === 1, "the board list has Waiting, Live and Finished tabs beside Start a board");
+check("1.3", (await A.page.getByRole("heading", { name: "Play", exact: true }).count()) === 1 && (await button(A, /^Waiting \d+$/).count()) === 1 && (await button(A, /^Live \d+$/).count()) === 1 && (await button(A, /^Finished \d+$/).count()) === 1, "the board list has Waiting, Live and Finished tabs beside Play");
 for (const h of ["Leaderboard", "Tournaments", "How it runs"]) {
   check("1.3", (await A.page.getByRole("heading", { name: h }).count()) > 0, `the page has a "${h}" section`);
 }
@@ -224,7 +226,7 @@ await owner.writeContract({ address: CHESS, abi: chessAbi, functionName: "arbitr
 for (const p of both) await see("2.10", p, "Finished - White wins");
 let hud = await text(A);
 check("2.11", /1\.95 tUSD/.test(hud) && /\b0 tUSD/.test(hud), "final amounts are 1.95 and 0");
-check("2.12", (await button(A, "Withdraw 1.95 tUSD").count()) === 1, "the button reads Withdraw 1.95 tUSD");
+check("2.12", await soon(button(A, "Withdraw 1.95 tUSD")), "the button reads Withdraw 1.95 tUSD");
 await withdraw(A);
 const moves = await text(A, ".movelist, [aria-label='Moves']").catch(() => "");
 check("2.13", /1\.\s*e4\s*e5\s*2\.\s*Bc4\s*Nc6\s*3\.\s*Qh5\s*Nf6\s*4\.\s*Qxf7#/.test(moves || hud), `the move list reads 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# (${(moves || "not found").slice(0, 80)})`);
@@ -299,7 +301,7 @@ check("4.4", await button(A, "Accept draw offer").waitFor({ timeout: 30000 }).th
 await press(A, "Accept draw offer");
 for (const p of both) await see("4.5", p, "Finished - Draw");
 await see("4.5", A, "Draws are free.");
-check("4.5", (await button(A, "Withdraw 1 tUSD").count()) === 1 && (await button(B, "Withdraw 1 tUSD").count()) === 1, "both can withdraw exactly 1 tUSD");
+check("4.5", (await soon(button(A, "Withdraw 1 tUSD"))) && (await soon(button(B, "Withdraw 1 tUSD"))), "both can withdraw exactly 1 tUSD");
 await idle(A);
 await withdraw(A);
 await withdraw(B);
@@ -375,10 +377,9 @@ for (const p of both) {
   await p.page.clock.fastForward(2000);
 }
 await see("7.4", B, "You ran out of time");
-await see("7.4", B, `${alice} can now claim the win.`);
+await see("7.4", B, `${alice} wins on time.`);
 check("7.4", (await button(B, "Resign").count()) === 0 && (await button(B, "Offer draw").count()) === 0, "the player out of time has no Resign or Offer draw");
-await see("7.4", A, `${bob} ran out of time`);
-await press(A, "Claim win on timeout");
+// 7.5: nobody presses anything, the win is claimed by the app.
 for (const p of both) await see("7.5", p, "Finished - White wins");
 hud = await text(A);
 check("7.5", /1\.95 tUSD/.test(hud), "White has 1.95");

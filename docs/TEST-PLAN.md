@@ -32,7 +32,7 @@ Phone (Player A), signed out
 
 - [ ] 1.1 The page loads with the Heroes and the Undead playing a game by themselves behind the headline "Every piece has skin in the game." Top left: the eyes logo and the words **Away Chess**. (Once you are signed in, a phone shows only the eyes, to leave room for your name and balance.)
 - [ ] 1.2 **(by eye)** The characters look sharp, not blurry. The page scrolls smoothly.
-- [ ] 1.3 Scroll down: **Start a board** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard**, **Tournaments** and **How it runs**; a line reading "Built on Monad", "Refereed by Chainlink CRE" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
+- [ ] 1.3 Scroll down: **Play** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard**, **Tournaments** and **How it runs**; a line reading "Built on Monad", "Refereed by Chainlink CRE" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
 - [ ] 1.4 In the name box type `t_alice`. Under it: "Available. It's yours if you want it."
 - [ ] 1.5 Tap **Play now**. One Face ID or fingerprint prompt (some phones ask a second time, straight after). No wallet app, no seed phrase.
 - [ ] 1.6 A message appears: "You're in. 1 passkey tap, N s to your first transaction on Monad." Note the number of seconds: ______
@@ -48,7 +48,7 @@ Laptop (Player B), signed out
 
 Phone (A)
 
-- [ ] 2.1 In **Start a board**: Stake **1**, Clock **5 + 3**, Play as **White**. Tap **Create Game**, confirm with the passkey.
+- [ ] 2.1 In **Play**: Stake **1**, Clock **5 + 3**, Play as **White**. Tap **Create Game**, confirm with the passkey.
 - [ ] 2.2 You land on the board. Phones open in **2D**. The panel says "Waiting for an opponent" with a big **Share invite link** and a **Cancel & Refund** button. **(by ear)** After your first tap, music plays while you wait.
 - [ ] 2.3 Tap **Share invite link**: the phone's share sheet opens. Send the link to yourself, or just close it.
 
@@ -106,7 +106,7 @@ Phone (A)
 
 Phone (A)
 
-- [ ] 4.1 In Start a board choose Play as **Random** (Stake 1, Clock 5 + 3) and create the game.
+- [ ] 4.1 In Play choose Play as **Random** (Stake 1, Clock 5 + 3) and create the game.
 
 Laptop (B)
 
@@ -171,8 +171,8 @@ Phone (A)
 - [ ] 7.1 Create a game: Stake **1**, Clock **3 + 2**, Play as **White**. B joins.
 - [ ] 7.2 A plays `e2 → e4`. **B does nothing.** Both clocks are visible; Black's counts down.
 - [ ] 7.3 **(by ear)** Under 10 seconds, B hears a low-time warning line.
-- [ ] 7.4 At 0:00, B's panel says **You ran out of time** and "t_alice can now claim the win.", with no Resign and no Offer draw. A's panel says "t_bob ran out of time" with one button: **Claim win on timeout**.
-- [ ] 7.5 A taps it (no passkey prompt). Result: **Finished - White wins**, White 1.95.
+- [ ] 7.4 At 0:00, B's panel says **You ran out of time** and "t_alice wins on time.", with no Resign and no Offer draw. A's panel says "t_bob ran out of time".
+- [ ] 7.5 Within a few seconds, without pressing anything (**Claim win on timeout** is there as a backup). Result: **Finished - White wins**, White 1.95.
 - [ ] 7.6 A withdraws.
 
 ## Part 8: Cancel and refund (2 min)

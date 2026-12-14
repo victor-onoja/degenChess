@@ -58,6 +58,8 @@ function noise(at: number, duration: number, gain: number, cutoff: number) {
 }
 
 const effects = {
+  /** Someone sat down at your board: meant to be noticed from another tab. */
+  arrive: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.14, 0.3, "triangle", 0.22)),
   /** A piece is picked up. */
   select: () => tone(660, 0, 0.07, "triangle", 0.08),
   /** A piece touching down after a quiet move. */

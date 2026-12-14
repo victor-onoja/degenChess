@@ -10,6 +10,7 @@ import { setMuted, sfx } from "../lib/sound";
 // heard. For reviewing and choosing what stays. Not linked from the site.
 
 const EFFECTS: { name: string; when: string; play: () => void }[] = [
+  { name: "Opponent here", when: "Someone sits down at the board you are waiting at.", play: () => sfx.arrive() },
   { name: "Pick up", when: "You select one of your pieces on the 3D board.", play: () => sfx.select() },
   { name: "Land", when: "A piece arrives on its square after a quiet move.", play: () => sfx.land() },
   { name: "Strike", when: "A capture lands.", play: () => sfx.hit() },

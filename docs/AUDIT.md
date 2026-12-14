@@ -5,11 +5,11 @@ Thanks for looking at this. This page tells you what to review, what the contrac
 ## Start here: the pre-mainnet audit (December 2026)
 
 We are launching on Monad mainnet with USDC, capped: $10 a game for new accounts and 5,000 USDC in the contract at
-most. These are the contracts that go live, at v11. Solidity 0.8.24, optimizer 200 runs, OpenZeppelin 5.6, no proxies.
+most. These are the contracts that go live, at v12. Solidity 0.8.24, optimizer 200 runs, OpenZeppelin 5.6, no proxies.
 
 | Contract | Lines of code | Holds money |
 | --- | --- | --- |
-| `contracts/DegenChess.sol` | 741 | Yes: stakes, payouts, fees |
+| `contracts/DegenChess.sol` | 754 | Yes: stakes, payouts, fees |
 | `contracts/Tournaments.sol` | 377 | Yes: entry fees and prizes |
 | `contracts/PlayerNames.sol` | 29 | No |
 
@@ -17,12 +17,12 @@ most. These are the contracts that go live, at v11. Solidity 0.8.24, optimizer 2
 `arbiter` is our own referee server's address, which calls `arbitrate` directly; the owner is a 2-of-3 Safe.
 
 **What matters most to us**, in order: money leaving that shouldn't; money stuck; a payout blocked or changed by
-someone outside the game; what the `arbiter`, `riskOperator` or `owner` key could do if stolen. Versions 9 to 11
-(trust tiers, freezes, penalties, player limits, the total cap, held prizes, fees) have **never been reviewed**
+someone outside the game; what the `arbiter`, `riskOperator` or `owner` key could do if stolen. Versions 9 to 12
+(trust tiers, freezes, penalties, player limits, the total cap, held prizes, fees, the draw on time) have **never been reviewed**
 and deserve the most time: their questions are at the end of this page. Earlier sections describe v8 where they
 mention a fixed 2.5% fee; the fee is now set by the owner, at most 20%, and fixed into each game.
 
-`npm install && npm test` runs 56 contract tests.
+`npm install && npm test` runs 66 contract tests.
 
 ## Full scope and background
 
@@ -35,14 +35,15 @@ mention a fixed 2.5% fee; the fee is now set by the owner, at most 20%, and fixe
 | Key handling in the browser | `src/lib/mera.ts`, `src/lib/account.tsx` | Passkey-derived keys, signing sessions |
 | Faucet | `src/pages/api/drip.ts` | Testnet only |
 | Audience count | `src/pages/api/watch.ts` | In-memory head-count of spectators; anyone can inflate it, nothing depends on it |
+| Quick pairing | `src/pages/api/seek.ts`, `src/lib/seek.ts` | In-memory list of games whose creator is waiting; anyone can add to it. The app reads each game from the contract before staking |
 
 Out of scope: `contracts/test/MockUSD.sol` (a test token anyone can mint), the 3D rendering code.
 
-Deployed on Monad testnet (chain 10143): Away Chess v11 `0x337bfaa29b2c0f3b8b248a3cf5e689d08c9a3dac`, ChessReferee `0x341387dfd6b7abb890dcbac335744b76af683904` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 and v10 add the trust layer and responsible-play limits below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
+Deployed on Monad testnet (chain 10143): Away Chess v12 `0x440df7e63f815ce59fc8691070a247f334a5df50`, ChessReferee `0x6e3d05b33b3f4d38a7ab4d7cf9bff40fff70a813` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 and v10 add the trust layer and responsible-play limits, v11 fees, and v12 the draw on time, all below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
 
-Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
+Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `premoves.mjs`, `pairing.mjs` (quick pairing, the draw on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
 
-Run the tests with `npm install && npm test` (56 contract tests, including random legal games cross-checked against chess.js) and `cd cre/referee && bun install && node --test judge.test.ts` (the referee's judging logic).
+Run the tests with `npm install && npm test` (66 contract tests, including random legal games cross-checked against chess.js) and `cd cre/referee && bun install && node --test judge.test.ts` (the referee's judging logic).
 
 ## What the contract does
 
@@ -50,7 +51,7 @@ Two players each escrow the same ERC-20 stake. Every move is a transaction. The 
 
 When the game ends, the winner takes the loser's balance except what the loser gained through captures. A draw leaves the capture-adjusted balances as they are and charges no fee. When a game is won, a fee on the pot (set by the owner, at most 20%, fixed into the game when it is created; 5% at launch) accrues to the owner, less referral shares: each player can record a referrer once (`setReferrer`), who is credited 20% of that player's half of the fee (`referralEarnings`, pulled with `withdrawReferralEarnings`). Players withdraw their own payout.
 
-A game ends by `resign`, `acceptDraw`, `claimTimeout` (the player not on move, after `moveTimeout`), or `arbitrate` (the owner, or the registered `arbiter`).
+A game ends by `resign`, `acceptDraw`, `claimTimeout` (the player not on move, once the other's clock or `moveTimeout` has run out; a draw if they have too little left to checkmate with, and then either player can call it), or `arbitrate` (the owner, or the registered `arbiter`).
 
 **The referee.** The `arbiter` is `ChessReferee`, the consumer contract of a Chainlink CRE workflow (`cre/README.md`). The workflow fires on every `MoveMade`, replays the game with chess.js and, if the game is over or a move was illegal, sends a signed verdict through the Chainlink forwarder. Checkmate and rule draws settle normally; an illegal move is settled with `forfeit = true`, so the cheater keeps nothing.
 
@@ -152,6 +153,13 @@ An independent reviewer read the contracts. What they raised, what we found whil
 
 - `DegenChess.feeBps` (default 250, `setFee` by the owner, at most `MAX_FEE_BPS` = 2000) is copied into each game at creation (`Game.feeBps`, `getFee`); `_finish` charges `total * g.feeBps / 10_000`. A fee change can't reach a game already created.
 - `Tournaments` now has an owner (two-step handover), `feeBps` (default 0, cap 2000) fixed per tournament at creation, and `_takeCut` moves `pot * feeBps / 10_000` to `accruedFees` before places are paid; `withdrawFees` sends it to the owner. Is any rounding dust stranded, and does the cut combine correctly with the tie-splitting in `_payOut`?
+
+## The draw on time (v12, added 14 December 2026, NOT yet reviewed)
+
+- `claimTimeout` used to make the waiting player the winner whatever they had left. It is now a draw when `_canMate` says they could not checkmate: a king alone, or with one knight or one bishop. Two minor pieces of any kind count as enough. Only the waiting side's pieces are looked at, so a few positions where mate is possible only because of the other side's own pieces are called draws, as on chess.com.
+- In that case the player who ran out of time may claim too (`NotPlayer` otherwise). A player with a bare king may have a balance of zero and no reason to claim, which would leave the opponent's money in an unfinished game.
+- A draw pays each side its current balance with no fee. Can a player who is losing on the board reach this result on purpose to escape the fee or the loser's share, in a way a resignation or checkmate would not allow?
+- `_canMate` reads the contract's own board, which is only as legal as the moves on it. The referee forfeits an illegal move, but could one be used to strip the opponent's last pieces and claim before it acts?
 
 ## How to report
 

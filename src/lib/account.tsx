@@ -31,6 +31,8 @@ export interface Call {
   functionName: string;
   args?: readonly unknown[];
   value?: bigint;
+  /** Sent instead if the contract refuses this one (a seat someone else took first). */
+  orElse?: Call;
 }
 
 interface Identity {
@@ -111,6 +113,10 @@ export function shortError(e: unknown): string {
 
 const isLaggedBalance = (e: unknown) =>
   e instanceof BaseError && /insufficient balance|reserve balance/i.test(`${e.details} ${e.shortMessage}`);
+
+/** The contract said no, so nothing happened: as opposed to not knowing what happened. */
+const refused = (e: unknown) =>
+  (e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionRevertedError) !== null) || (e instanceof Error && e.message === "transaction reverted");
 
 /** Wait until `block` is 3 blocks deep (bounded, for chains that don't keep producing blocks). */
 async function settle(block: bigint) {
@@ -337,7 +343,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           let receipt: TransactionReceipt | null = null;
           let fundedGameKey = false;
           for (const call of await calls({ address: sessions.money.address, gameKey: sessions.game.address })) {
-            receipt = await write(sessions.money.account, call);
+            receipt = await write(sessions.money.account, call).catch((e) => {
+              // Only a refusal: if the connection dropped, the first call may still have gone through.
+              if (call.orElse && refused(e)) return write(sessions.money.account, call.orElse);
+              throw e;
+            });
             fundedGameKey ||= (call.value ?? 0n) > 0n;
           }
           if (receipt && fundedGameKey) await settle(receipt.blockNumber);

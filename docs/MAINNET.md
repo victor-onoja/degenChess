@@ -7,7 +7,7 @@ Nothing real goes into the contracts until every box here is ticked. Owner: the 
 - [x] Trust layer: tier caps, payout holds, bounded freeze, penalize (DegenChess v9, 50 contract tests)
 - [x] Responsible play in the contract: own stake limit (raise waits 24 h), self-exclusion (v10)
 - [x] Mainnet deploy path: `npx hardhat run scripts/deploy.js --network monad` refuses to run without `PAYMENT_TOKEN`, `RISK_OPERATOR`, `OWNER_MULTISIG`, and either `REFEREE_ARBITER` (our referee server) or `FORWARDER_ADDRESS` (Chainlink); sets the mainnet tier policy and the contract-wide cap, and offers ownership to the multisig
-- [ ] v11 (live on Monad testnet since 27 November 2026) run there for at least four weeks with the risk service live
+- [ ] v12 (on Monad testnet since 14 December 2026: v11 plus the draw on time) run there for at least four weeks with the risk service live
 - [ ] Independent audit of DegenChess, ChessReferee, Tournaments, PlayerNames and ChessRatings, with findings fixed
 - [x] Tournament prize pots go through the payout hold (claimed with `claimPrizes`), and entry fees obey stake limits (v10)
 - [x] A contract-wide cap on total value held (`setMaxTotalHeld`; mainnet deploy default 5,000 USDC), raised by the owner as confidence grows (v10)

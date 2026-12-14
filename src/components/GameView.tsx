@@ -8,7 +8,8 @@ import { TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useFeeBps, useLimits } from "../lib/contract";
 import { useLiveGame } from "../lib/live";
-import { encodeMove, replay } from "../lib/moves";
+import { isSeeking, markSeeking, openSeeks, useSeekBeat, useSeeks } from "../lib/seek";
+import { canMate, encodeMove, replay } from "../lib/moves";
 import { castleTarget, kingSquare, premoveTargets, resolvePremove, type Premove } from "../lib/premove";
 import { describeClock, formatClock, useNow } from "../lib/clock";
 import { formatBps, formatDuration, formatToken, sameAddress, ZERO_ADDRESS } from "../lib/format";
@@ -68,6 +69,7 @@ export function GameView({
   // the keys with them) can swap, and the creator must see their key under their new colour at once.
   const { game: info, moves, clock, gameKeys, isLoading, refetch: refreshGame } = useLiveGame(gameId);
   const now = useNow();
+  const mySide = !info ? null : sameAddress(address, info.white) ? "w" : sameAddress(address, info.black) ? "b" : null;
   const { data: withdrawn } = useReadContract({ ...chessContract, functionName: "getWithdrawn", args: [gameId] });
   // Fair-play limits: a new account's winnings wait out a hold, and its stakes are capped.
   const limits = useLimits(address);
@@ -101,7 +103,14 @@ export function GameView({
     info?.status === Status.Open
       ? tournamentSeat({ id: gameId, white: info.white, stake: info.stake, creatorSide: Number(creatorSide ?? 0), clock: describeClock(clock?.[0] ?? 0, clock?.[1] ?? 0) }, tournaments)
       : null;
-  const { label } = useNames([info?.white, info?.black, ...(seat?.awaited ?? [])]);
+  // Waiting for anyone to sit down (quick pairing): say so for as long as this page is open. If two people
+  // started looking at the same moment, both opened a board; the newer one is offered the older one's seat.
+  const [seeker, setSeeker] = useState(false);
+  useEffect(() => setSeeker(isSeeking(gameId)), [gameId]);
+  const seeking = seeker && info?.status === Status.Open && mySide === "w";
+  useSeekBeat(gameId, seeking);
+  const seeks = useSeeks(address, seeking);
+  const { label } = useNames([info?.white, info?.black, ...(seat?.awaited ?? []), ...seeks.map((g) => g.white)]);
   const seatNames = (seat?.awaited ?? []).map(label).join(" or ");
   // chess.com ratings the players have verified, shown after their names.
   const { ratingOf } = useRatings([info?.white, info?.black]);
@@ -173,6 +182,25 @@ export function GameView({
     } else sfx.land();
   }, [liveHistory]);
 
+  // Someone sat down while you were waiting, perhaps in another tab: the clock is running, so make it known.
+  const waited = useRef(false);
+  useEffect(() => {
+    if (!info) return;
+    const arrived = waited.current && info.status === Status.Active;
+    waited.current = info.status === Status.Open && mySide === "w";
+    if (!arrived) return;
+    sfx.arrive();
+    if (!document.hidden) return;
+    const title = document.title;
+    document.title = "Your opponent is here";
+    const restore = () => {
+      if (document.hidden) return;
+      document.title = title;
+      document.removeEventListener("visibilitychange", restore);
+    };
+    document.addEventListener("visibilitychange", restore);
+  }, [info, mySide]);
+
   // The armies talk as moves land, and warn you once when your clock is nearly out.
   useVoices(liveHistory, pieceSet === "armies" && !viewing, info?.status === Status.Active);
   // Music keeps you company while you wait for an opponent; once the game is on it is quiet unless
@@ -227,7 +255,6 @@ export function GameView({
   const [marks, setMarks] = useState<Square[]>([]);
   const [flipped, setFlipped] = useState(false);
   const [premove, setPremove] = useState<Premove | null>(null);
-  const mySide = !info ? null : sameAddress(address, info.white) ? "w" : sameAddress(address, info.black) ? "b" : null;
   useEffect(() => {
     // A piece picked up for a premove stays picked when the opponent's move lands, unless it was taken.
     setPicked((s) => (s && game.get(s)?.color === mySide ? s : null));
@@ -338,6 +365,8 @@ export function GameView({
   // Seconds until the side to move loses on time.
   const timeLeft = clockOn ? clockLeft[turn] : Number(info.lastMoveAt) + Number(moveTimeout ?? 0n) - now;
   const flagFell = active && timeLeft <= 0;
+  // Out of time against someone who could not have checkmated: the contract makes it a draw.
+  const timeDraw = !canMate(game, turn === "w" ? "b" : "w");
   lowTime.current.color = clockOn && myTurn && myColor ? myColor : null;
   lowTime.current.left = clockOn && myColor ? clockLeft[myColor] : Infinity;
   if (lowTime.current.left > 20) lowTime.current.warned = false;
@@ -381,9 +410,9 @@ export function GameView({
         return;
       }
     }
-    // The opponent's time is up: claim the win without making the player press anything. A game that is
+    // Time is up: claim the win (or, against too little to checkmate with, the draw) without making the player press anything. A game that is
     // already over on the board is left to the referee, who may be about to call it a draw.
-    if (!clockOn || !active || !myColor || myTurn || !keyReady || pending !== null || pendingMove || illegalAt !== null || game.isGameOver()) return;
+    if (!clockOn || !active || !myColor || (myTurn && !timeDraw) || !keyReady || pending !== null || pendingMove || illegalAt !== null || game.isGameOver()) return;
     if (timeLeft > -CLAIM_AFTER) return;
     const c = claim.current.ply === history.length ? claim.current : (claim.current = { ply: history.length, tries: 0, next: 0 });
     if (c.tries >= CLAIM_TRIES || now < c.next) return;
@@ -497,7 +526,7 @@ export function GameView({
           : "Checkmate.";
   } else if (flagFell && !(myColor && keyReady)) {
     // Players with a ready board see who ran out of time, and the claim, in the dock below.
-    boardNotice = myColor ? "Out of time. Unlock to see what happens next." : "Out of time. The other side can now claim the win.";
+    boardNotice = myColor ? "Out of time. Unlock to see what happens next." : timeDraw ? "Out of time, but the other side has too little left to checkmate with: a draw." : "Out of time. The other side can now claim the win.";
   } else if (active && game.isDraw()) {
     boardNotice = hasReferee
       ? "Drawn by the rules of chess. The referee is settling the game..."
@@ -563,6 +592,26 @@ export function GameView({
       { ...chessContract, functionName: "setGameKey", args: [gameId, id.gameKey], value: await gameKeyTopUp(id.gameKey) },
     ]);
   const hasAccount = !!address || account.returning;
+
+  const older = seeks.find((g) => g.id < gameId && g.stake === info.stake && g.clock === describeClock(clockBase, clockIncrement));
+  /** Leave this board (the stake comes back) and take the seat at the older one, in one confirmation. */
+  async function switchSeat(to: bigint) {
+    const receipt = await sendMoney("Join the other player", async (id) => {
+      const value = await gameKeyTopUp(id.gameKey);
+      const again = { ...chessContract, functionName: "createGameAs", args: [info!.stake, id.gameKey, clockBase, clockIncrement, Number(creatorSide ?? 0)], value };
+      // If they have gone or someone else sat down first, go back to waiting rather than to nothing.
+      const there = (await openSeeks(id.address)).some((g) => g.id === to);
+      if (!there) throw new Error("they have just been seated. Still looking for you");
+      return [
+        { ...chessContract, functionName: "cancelGame", args: [gameId] },
+        { ...chessContract, functionName: "joinGame", args: [to, id.gameKey], value, orElse: again },
+      ];
+    });
+    if (!receipt) return;
+    const [opened] = parseEventLogs({ abi: degenChessAbi, logs: receipt.logs, eventName: "GameCreated" });
+    if (opened) markSeeking(opened.args.gameId);
+    onOpenGame(opened ? opened.args.gameId : to);
+  }
 
   // An open game the opponent created after this one, for the same stake: their rematch offer.
   const rematch =
@@ -887,7 +936,16 @@ export function GameView({
 
           {info.status === Status.Open && myColor === "w" && (
             <>
-              <p className="text-sm">Waiting for an opponent. Send them the link: they can sit down in one tap.</p>
+              <p className="text-sm">
+                {seeking
+                  ? `Looking for an opponent at ${stakeText}, ${describeClock(clockBase, clockIncrement).toLowerCase()}. Keep this page open: you'll hear a sound when someone sits down.`
+                  : "Waiting for an opponent. Send them the link: they can sit down in one tap."}
+              </p>
+              {older && (
+                <button className="act" disabled={pending !== null} onClick={() => void switchSeat(older.id)}>
+                  {pending ?? `${label(older.white)} is waiting for the same game. Join them`}
+                </button>
+              )}
               <ShareButton gameId={gameId} text={sharePitch} label="Share invite link" className="act act--bone w-full" />
               <button className="ghost" disabled={pending !== null} onClick={() => moneyCall("Cancel game", "cancelGame")}>
                 {pending ?? "Cancel & Refund"}
@@ -968,19 +1026,21 @@ export function GameView({
               )}
               {flagFell && (
                 <div className="text-center">
-                  <p className="text-lg font-bold">{myTurn ? "You ran out of time" : `${label(opponent)} ran out of time`}</p>
+                  <p className="text-lg font-bold">{timeDraw ? "Out of time: a draw" : myTurn ? "You ran out of time" : `${label(opponent)} ran out of time`}</p>
                   <p className="soft text-sm">
-                    {myTurn ? `${label(opponent)} wins on time.` : "Claiming the win for you. If nothing happens, press the button."}
+                    {timeDraw
+                      ? `${myTurn ? label(opponent) : "You"} ${myTurn ? "has" : "have"} too little left to checkmate with, so nobody wins on time.`
+                      : myTurn ? `${label(opponent)} wins on time.` : "Claiming the win for you. If nothing happens, press the button."}
                   </p>
                 </div>
               )}
-              {flagFell && !myTurn && (
+              {flagFell && (!myTurn || timeDraw) && (
                 <button
                   className="act"
                   disabled={pending !== null}
                   onClick={() => sendGame("Claim timeout win", { ...chessContract, functionName: "claimTimeout", args: [gameId] })}
                 >
-                  Claim win on timeout
+                  {timeDraw ? "Settle the draw" : "Claim win on timeout"}
                 </button>
               )}
               {!flagFell && (

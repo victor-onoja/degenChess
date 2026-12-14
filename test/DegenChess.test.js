@@ -1002,6 +1002,63 @@ describe("DegenChess", () => {
       expect((await gameInfo(f.chess)).result).to.equal(1); // WhiteWins
     });
 
+    describe("out of time against too little to checkmate with", () => {
+      // The contract leaves legality to the referee, so White's queen can sweep the board here and leave
+      // Black with exactly `keep`. It ends with White to move and out of time.
+      async function swept(keep) {
+        const f = await loadFixture(clockFixture);
+        const black = ["a8", "b8", "c8", "d8", "f8", "g8", "h8", "a7", "b7", "c7", "d7", "e7", "f7", "g7", "h7"];
+        let queen = "d1";
+        let king = "e8";
+        for (const to of black.filter((s) => !keep.includes(s))) {
+          await f.chess.write.makeMove([0n, encodeMove({ from: queen, to })], f.as(f.white));
+          queen = to;
+          const next = king === "e5" ? "e6" : "e5";
+          await f.chess.write.makeMove([0n, encodeMove({ from: king, to: next })], f.as(f.black));
+          king = next;
+        }
+        await time.increase(1000);
+        return f;
+      }
+
+      for (const [name, keep] of [["a king", []], ["a king and a knight", ["b8"]], ["a king and a bishop", ["c8"]]]) {
+        it(`${name}: a draw, free of fees, with captures kept`, async () => {
+          const f = await swept(keep);
+          const before = await gameInfo(f.chess);
+          await expect(f.chess.write.claimTimeout([0n], f.as(f.stranger))).to.be.rejectedWith("NotPlayer");
+          await f.chess.write.claimTimeout([0n], f.as(f.black));
+          const after = await gameInfo(f.chess);
+          expect(after.result).to.equal(3); // Draw
+          expect(after.whiteBalance).to.equal(before.whiteBalance);
+          expect(after.blackBalance).to.equal(before.blackBalance);
+          expect(await f.chess.read.accruedFees()).to.equal(0n);
+        });
+      }
+
+      for (const [name, keep] of [["a pawn", ["a7"]], ["a rook", ["a8"]], ["a queen", ["d8"]], ["two knights", ["b8", "g8"]], ["a knight and a bishop", ["b8", "c8"]]]) {
+        it(`a king and ${name}: still a win`, async () => {
+          const f = await swept(keep);
+          await expect(f.chess.write.claimTimeout([0n], f.as(f.white))).to.be.rejectedWith("NotPlayer");
+          await f.chess.write.claimTimeout([0n], f.as(f.black));
+          expect((await gameInfo(f.chess)).result).to.equal(2); // BlackWins
+        });
+      }
+
+      it("the player out of time can settle the draw too, but not before time is up", async () => {
+        const f = await loadFixture(clockFixture);
+        await expect(f.chess.write.claimTimeout([0n], f.as(f.white))).to.be.rejectedWith("NotPlayer");
+        const g = await swept([]);
+        await g.chess.write.claimTimeout([0n], g.as(g.white));
+        expect((await gameInfo(g.chess)).result).to.equal(3);
+      });
+
+      it("what the player out of time has left makes no difference", async () => {
+        const f = await swept(["b8", "g8"]); // Black, with two knights, beats White's full army on time
+        await f.chess.write.claimTimeout([0n], f.as(f.black));
+        expect((await gameInfo(f.chess)).result).to.equal(2);
+      });
+    });
+
     it("rejects clock settings that could overflow or make no sense", async () => {
       const f = await loadFixture(deployFixture);
       const create = (clock, inc) => f.chess.write.createGame([STAKE, zeroAddress, clock, inc], f.as(f.white));

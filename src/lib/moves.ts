@@ -1,4 +1,4 @@
-import { Chess, Move, Square } from "chess.js";
+import { Chess, Color, Move, Square } from "chess.js";
 
 // Must match DegenChess.makeMove: from | to << 6 | promotion << 12, square 0 = a1, 63 = h8.
 const PROMOTION_CODE: Record<string, number> = { n: 2, b: 3, r: 4, q: 5 };
@@ -14,6 +14,12 @@ export function encodeMove(m: { from: Square; to: Square; promotion?: string }):
 export function decodeMove(encoded: number) {
   const promotion = PROMOTION_PIECE[encoded >> 12] || undefined;
   return { from: squareName(encoded & 63), to: squareName((encoded >> 6) & 63), promotion };
+}
+
+/** Whether a side has enough left to win on time. Must match DegenChess._canMate. */
+export function canMate(game: Chess, color: Color): boolean {
+  const rest = game.board().flat().filter((p) => p && p.color === color && p.type !== "k");
+  return rest.length > 1 || rest.some((p) => p!.type !== "n" && p!.type !== "b");
 }
 
 export interface Replay {

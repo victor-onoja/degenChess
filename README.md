@@ -86,7 +86,7 @@ Each character carries its share of the stake as a gold gem over its head and st
 
 ### The Yard
 
-The lobby. Start a board (stake and clock) on the left; on the right, every game as a small board at its real position, three at a time (two on phones) under **Waiting**, **Live**, **Finished** and **Yours** (your own finished games). The board is the button: join, watch, resume or review. Every board has a share button in its corner (the phone's share sheet, or the link is copied), a waiting game shows a large *Share invite link*, and live and finished games can be shared from the game screen, each with its own line of text ("alice beat bob for 10 tUSD on Away Chess. See how.").
+The lobby. Choose a stake and a clock on the left, then **Find an opponent** (you are seated with whoever is waiting for the same game, or you wait for the next one) or invite a friend with a link; on the right, every game as a small board at its real position, three at a time (two on phones) under **Waiting**, **Live**, **Finished** and **Yours** (your own finished games). The board is the button: join, watch, resume or review. Every board has a share button in its corner (the phone's share sheet, or the link is copied), a waiting game shows a large *Share invite link*, and live and finished games can be shared from the game screen, each with its own line of text ("alice beat bob for 10 tUSD on Away Chess. See how.").
 
 ### Leaderboard, tournaments and the audience
 
@@ -102,7 +102,7 @@ The lobby. Start a board (stake and clock) on the left; on the right, every game
 
 ### Clocks, names and rematch
 
-- **Clocks:** a game can have a chess clock (3+2, 5+3, 10+5) enforced by the contract. The mover is charged for their thinking time, a player out of time can't move, and the opponent claims the win. Games without a clock have 24 hours per move.
+- **Clocks:** a game can have a chess clock (3+2, 5+3, 10+5) enforced by the contract. The mover is charged for their thinking time, a player out of time can't move, and the opponent wins (the app claims it by itself). If the opponent has too little left to checkmate with (a king alone, or with one knight or bishop), it is a draw. Games without a clock have 24 hours per move.
 - **Usernames:** `PlayerNames` holds unique lowercase names, and the app shows them instead of addresses everywhere a player has one. A name can be claimed during sign-up (in the same passkey prompt), with availability checked as you type; a player who skips it is asked for one right after sign-up and in the header ("Choose a username"). Tap your name to change it.
 - **Wallet:** tap your balance for *Your money*: your account address with a QR code and copy button for deposits on Monad, and *Send*, which pays any player by username or any address (one passkey prompt). On mainnet this is where a card on-ramp goes.
 - **Rematch:** recreates the game at the same stake and clock; the opponent is shown the offer.
@@ -175,6 +175,8 @@ src/lib/account.tsx          account provider: sessions, prompt-free vs re-promp
 src/pages/api/drip.ts        testnet faucet
 src/lib/                     move encoding/replay, contract hooks
 tools/e2e/passkey-game.mjs   two-player browser test with simulated passkeys
+tools/e2e/pairing.mjs        quick pairing between three players, and the draw on time
+tools/e2e/premoves.mjs       premoves, castling, live moves, winning on time by itself
 tools/e2e/core-flows.mjs     cancel, tap-to-move on a phone, promotion, spectating, draw, win on time
 tools/e2e/account-flows.mjs  usernames and the wallet
 tools/e2e/sandbox.mjs        the practice board
