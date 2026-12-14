@@ -21,6 +21,9 @@ posts flags to Discord, freezes accounts on strong flags, and promotes clean pla
    # RISK_AUTO_FREEZE=0         (alert only, never freeze)
    # RISK_FREEZE_HOURS=72
    # ENGINE_DEPTH=14
+   # ANTICHEAT_URL=http://anticheat:4400   (the anti-cheat service, see ../anticheat; off when unset)
+   # ANTICHEAT_KEY=...                     (the key in its .env)
+   # ANTICHEAT_MODE=trial                  (trial: Discord only; review: a hold also blocks promotion)
    ```
 
 4. `./update.sh`

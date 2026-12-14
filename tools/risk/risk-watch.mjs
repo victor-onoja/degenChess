@@ -17,16 +17,24 @@
 //   node tools/risk/risk-watch.mjs unfreeze <addr>
 //   node tools/risk/risk-watch.mjs penalize <gameId> <cheater>
 //   node tools/risk/risk-watch.mjs policy <tier> <maxStake tokens> <hold hours>   (owner key only)
+//   node tools/risk/risk-watch.mjs anticheat       what the anti-cheat service has said so far
+//   node tools/risk/risk-watch.mjs replay          run every finished game through it and print; saves nothing
 //
 // Env: RISK_PRIVATE_KEY (the contract's riskOperator; without it the service only reports),
 // DISCORD_RISK_WEBHOOK or DISCORD_ALERTS_WEBHOOK, STOCKFISH_PATH, ENGINE_DEPTH, RISK_AUTO_FREEZE (default 1),
 // RISK_FREEZE_HOURS (default 72), RISK_DRY_RUN=1 (decide and report, send nothing), STATE_FILE,
+// ANTICHEAT_URL + ANTICHEAT_KEY (the anti-cheat service, see anticheat.mjs; off when unset), ANTICHEAT_MODE
+// ("trial", the default: post its verdicts to Discord and do nothing else; "review": a hold or worse also goes on
+// the account's record, so it isn't promoted until a person has looked. Neither ever freezes an account),
 // APP_URL (for links), CHAIN=localhost + CHESS_ADDRESS for a local chain, TOKEN_DECIMALS (default 6).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createWalletClient, http, isAddress, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { chessAbi, readChessCom, readGames, readLimits, readMoves, STATUS, target, toUci } from "./chain.mjs";
+import { analyse, connect, describe, isNews, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
+import { chessAbi, readChessCom, readClock, readGames, readLimits, readMoves, readSeeds, STATUS, target, toUci } from "./chain.mjs";
 import { openEngine } from "./engine.mjs";
+import { rateGames } from "./ratings.mjs";
+import { moveTimes } from "./times.mjs";
 import { DEFAULTS, careerVerdict, counts, engineScore, engineVerdict, pairFlags, promotions } from "./signals.mjs";
 
 const cfg = DEFAULTS;
@@ -38,6 +46,11 @@ const FREEZE_HOURS = Number(process.env.RISK_FREEZE_HOURS ?? 72);
 const INTERVAL = Number(process.env.RISK_INTERVAL_SECONDS ?? 300) * 1000;
 const DECIMALS = Number(process.env.TOKEN_DECIMALS ?? 6);
 
+const ANTICHEAT_MODE = process.env.ANTICHEAT_MODE ?? "trial";
+const anticheat = process.env.ANTICHEAT_URL ? connect({ url: process.env.ANTICHEAT_URL, key: process.env.ANTICHEAT_KEY ?? "" }) : null;
+const ANTICHEAT_MIN_PLIES = 20;
+const ANTICHEAT_BUDGET = 240_000; // per pass, so a backlog never starves the rest of the service
+
 const t = target();
 if (!t.chess) throw new Error("CHESS_ADDRESS is required on a local chain");
 const key = process.env.RISK_PRIVATE_KEY;
@@ -48,7 +61,7 @@ const gameLink = (id) => `${APP_URL}/?game=${id}`;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function loadState() {
-  const empty = { cursor: 0, finished: [], engine: {}, flags: [] };
+  const empty = { cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 } };
   if (!existsSync(STATE_FILE)) return empty;
   const s = JSON.parse(readFileSync(STATE_FILE, "utf8"));
   s.finished = s.finished.map((g) => ({ ...g, stake: BigInt(g.stake) }));
@@ -100,6 +113,67 @@ async function analyseGame(engine, game) {
   const played = moves.map(toUci);
   const evals = await engine.analyse(played);
   return [0, 1].map((side) => ({ side, player: side === 0 ? game.white : game.black, score: engineScore(evals, played, side, cfg) }));
+}
+
+/** One finished game through the anti-cheat service: its verdicts, or why it was left out. */
+async function askAnticheat(game, ratings) {
+  const clock = await readClock(t, game.id);
+  // It was built on blitz games. Days-long games also can't be timed, and a missing time reads as suspicious.
+  if (clock.base === 0) return { skipped: "no clock" };
+  const stamps = await moveTimes(t, game);
+  if (!stamps) return { skipped: "move times not found" };
+  const uci = (await readMoves(t, game.id)).map(Number).map(toUci);
+  const result = await analyse(anticheat, describe({ contract: t.chess, game, uci, stamps, ratings, clock }));
+  return { verdicts: verdicts(result, await standings(anticheat, result), ratings) };
+}
+
+/** Send every game it hasn't seen, oldest first: the service builds each player's history in that order. */
+async function anticheatPass(state) {
+  const seen = state.anticheat.games;
+  const queue = state.finished.filter((g) => !(g.id in seen) && g.moveCount >= ANTICHEAT_MIN_PLIES).sort((a, b) => a.lastMoveAt - b.lastMoveAt);
+  if (!queue.length) return;
+  const seeds = await readSeeds(t, [...new Set(state.finished.flatMap((g) => [g.white, g.black]))]);
+  const ratings = rateGames(state.finished, seeds);
+  const until = Date.now() + ANTICHEAT_BUDGET;
+  for (const g of queue) {
+    if (Date.now() > until) break;
+    let outcome;
+    try {
+      outcome = await askAnticheat(g, ratings.get(g.id));
+      if (state.anticheat.down) await alert("**Anti-cheat service is back.** Catching up on the games it missed.");
+      state.anticheat.down = 0;
+    } catch (e) {
+      if (e instanceof ServiceDown) {
+        // Keep the game for the next pass, and say so once rather than every five minutes.
+        state.anticheat.down++;
+        log(`anti-cheat down: ${e.message}`);
+        if (state.anticheat.down === 3) await alert(`**Anti-cheat service is not answering** (${e.message}). ${queue.length} game(s) waiting; our own checks still run.`);
+        return;
+      }
+      outcome = { skipped: `error: ${(e.shortMessage ?? e.message).slice(0, 160)}` };
+    }
+    seen[g.id] = outcome;
+    if (outcome.skipped) log(`anti-cheat left out game ${g.id}: ${outcome.skipped}`);
+    for (const v of outcome.verdicts ?? []) {
+      const news = isNews(v, state.anticheat.reported[v.player]);
+      state.anticheat.reported[v.player] = v.severity; // also when it falls, so a later rise is news again
+      if (!news) continue;
+      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE !== "review" }));
+      if (ANTICHEAT_MODE === "review" && v.severity >= 2) {
+        state.flags.push({ key: `anticheat:${g.id}:${v.player}`, kind: "anticheat", severity: "watch", players: [v.player], gameId: g.id, detail: v.reasons.join("; "), at: new Date().toISOString() });
+      }
+    }
+    saveState(state);
+  }
+}
+
+function printVerdicts(games) {
+  const rows = Object.entries(games).flatMap(([id, o]) =>
+    o.skipped
+      ? [{ game: id, player: "", account: `left out: ${o.skipped}` }]
+      : o.verdicts.map((v) => ({ game: id, player: short(v.player), "this game": v.gameFlag, account: v.accountFlag, score: v.cheatScore, points: v.points, "engine %": v.engineMatchPct, moves: v.countedMoves, rating: `${v.rating}${v.ratingUnsure ? "?" : ""}` }))
+  );
+  console.table(rows);
 }
 
 async function pass(state, engine) {
@@ -181,6 +255,14 @@ async function pass(state, engine) {
     );
   }
 
+  if (anticheat) {
+    try {
+      await anticheatPass(state);
+    } catch (e) {
+      log(`anti-cheat pass failed: ${e.shortMessage ?? e.message}`);
+    }
+  }
+
   // Promotions: everyone with a counted game, minus anyone ever flagged.
   const players = [...new Set(state.finished.flatMap((g) => [g.white.toLowerCase(), g.black.toLowerCase()]))];
   if (players.length) {
@@ -233,6 +315,16 @@ async function command(cmd, args) {
       return send("unfreeze", [addr(args[0])]);
     case "penalize":
       return send("penalize", [BigInt(args[0]), addr(args[1])]);
+    case "anticheat":
+      return printVerdicts(loadState().anticheat.games);
+    case "replay": {
+      if (!anticheat) throw new Error("set ANTICHEAT_URL and ANTICHEAT_KEY");
+      const finished = (await readGames(t)).games.filter((g) => g.status === STATUS.Finished);
+      const ratings = rateGames(finished, await readSeeds(t, [...new Set(finished.flatMap((g) => [g.white, g.black]))]));
+      const out = {};
+      for (const g of finished.filter((g) => g.moveCount >= ANTICHEAT_MIN_PLIES).sort((a, b) => a.lastMoveAt - b.lastMoveAt)) out[g.id] = await askAnticheat(g, ratings.get(g.id));
+      return printVerdicts(out);
+    }
     case "policy":
       return send("setTierPolicy", [Number(args[0]), args[1] === "unlimited" ? 2n ** 256n - 1n : parseUnits(args[1], DECIMALS), Number(args[2]) * 3600]);
   }
@@ -242,7 +334,7 @@ async function command(cmd, args) {
 const [cmd = "watch", ...args] = process.argv.slice(2);
 if (cmd === "watch" || cmd === "once") {
   const engine = await openEngine();
-  log(`risk service on ${t.chain.name}, game contract ${t.chess}; engine ${engine ? "on" : "OFF (no Stockfish binary)"}; key ${wallet ? wallet.account.address : "none (report only)"}${DRY ? "; DRY RUN" : ""}`);
+  log(`risk service on ${t.chain.name}, game contract ${t.chess}; engine ${engine ? "on" : "OFF (no Stockfish binary)"}; anti-cheat ${anticheat ? ANTICHEAT_MODE : "off"}; key ${wallet ? wallet.account.address : "none (report only)"}${DRY ? "; DRY RUN" : ""}`);
   const state = loadState();
   for (;;) {
     try {

@@ -35,8 +35,9 @@ interface IChess {
 /// first game id that counts) and holds no money. With an entry fee, every player pays it into a pot
 /// when joining; finished games are recorded here by reading the game contract, and when every
 /// pairing is recorded, or the deadline passes, the pot is paid out by points: all to the winner, or
-/// 50/30/20 to the top three. Ties share the places they span. Nobody, not even the host, can award a
-/// result or take a cut.
+/// 50/30/20 to the top three. Ties share the places they span. The house cut
+/// (`feeBps`, fixed when the tournament is created) comes off the pot first. Nobody, not even the host,
+/// can award a result or take anything else.
 contract Tournaments is ReentrancyGuard {
     using SafeERC20 for IERC20;
 

@@ -132,7 +132,9 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
         {busy ?? (address === null && !returning ? "Sign in to create" : pot ? `Create and pay ${fee} ${TOKEN_SYMBOL}` : "Create tournament")}
       </button>
       <p className="soft mt-2 text-sm">
-        Everyone plays everyone once, each game staked as usual. {pot ? "The whole pot goes to the players: nobody takes a cut, and it is refunded if you cancel before starting." : "Without a pot, creating and joining are free."}
+        Everyone plays everyone once, each game staked as usual. {pot
+          ? `${houseCut ? `The pot goes to the players after Away Chess's ${formatBps(houseCut)}. The host can't take any of it, and` : "The whole pot goes to the players, and"} it is refunded in full if you cancel before starting.`
+          : "Without a pot, creating and joining are free."}
       </p>
     </div>
   );

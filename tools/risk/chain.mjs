@@ -142,6 +142,26 @@ export async function readChessCom(t, players) {
   return out;
 }
 
+/** Verified chess.com ratings to start a player from: blitz if they have one, else rapid, else bullet. */
+export async function readSeeds(t, players) {
+  const out = new Map();
+  if (!t.ratings || players.length === 0) return out;
+  try {
+    const list = await t.public.readContract({ address: t.ratings, abi: ratingsAbi, functionName: "getRatings", args: [players] });
+    players.forEach((p, i) => {
+      const r = list[i];
+      const rating = r?.handle ? r.blitz || r.rapid || r.bullet : 0;
+      if (rating) out.set(p.toLowerCase(), rating);
+    });
+  } catch {}
+  return out;
+}
+
+export async function readClock(t, id) {
+  const [base, increment] = await t.public.readContract({ address: t.chess, abi: chessAbi, functionName: "getClock", args: [BigInt(id)] });
+  return { base: Number(base), increment: Number(increment) };
+}
+
 const PROMOTION_PIECE = ["", "", "n", "b", "r", "q"];
 const squareName = (i) => String.fromCharCode(97 + (i % 8)) + (Math.floor(i / 8) + 1);
 

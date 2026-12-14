@@ -12,8 +12,10 @@ cd "$(dirname "$0")"
 
 SITE_URL="${SITE_URL:-https://test.awaychess.com}"
 # name|container|heartbeat file inside it|seconds before it counts as stuck
+# Leave the file empty (name|container||) for a container with its own Docker health check.
 SERVICES="${SERVICES:-Referee|degenchess-referee-referee-1|/state/referee-state.json|180
-Risk service|awaychess-risk-risk-1|/state/risk-state.json|1200}"
+Risk service|awaychess-risk-risk-1|/state/risk-state.json|1200
+Anti-cheat|awaychess-anticheat-anticheat-1||}"
 REPEAT_SECONDS="${REPEAT_SECONDS:-21600}" # remind every 6 hours while something stays down
 STATE_DIR="${STATE_DIR:-./state}"
 mkdir -p "$STATE_DIR"
@@ -91,6 +93,14 @@ printf '%s\n' "$SERVICES" | while IFS='|' read -r name container file limit; do
   running=$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)
   if [ "$running" != true ]; then
     record "$name" 0 "Container \`$container\` is not running. On the server: \`docker compose up -d\` in its folder, then check \`docker compose logs\`."
+    continue
+  fi
+  if [ -z "$file" ]; then
+    if [ "$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null)" = unhealthy ]; then
+      record "$name" 0 "Container \`$container\` is running but failing its health check. Try \`docker compose restart\` in its folder."
+    else
+      record "$name" 1 ""
+    fi
     continue
   fi
   written=$(docker exec "$container" stat -c %Y "$file" 2>/dev/null || echo 0)
