@@ -7,6 +7,7 @@ import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { AccountBar } from "../components/AccountBar";
 import { Icon } from "../components/Icon";
+import { NextUp } from "../components/NextUp";
 import { Seo } from "../components/Seo";
 import { Wordmark } from "../components/Wordmark";
 import { TOKEN_DECIMALS, TOKEN_SYMBOL, TOURNAMENTS_ADDRESS } from "../config";
@@ -515,6 +516,7 @@ export default function Tournaments() {
           <div>
             <h1 className="heading">Tournaments</h1>
             <p className="lead mb-6 mt-2">Leagues of staked games: everyone plays everyone once, and the table keeps itself.</p>
+            <NextUp className="mb-8 mt-5" />
             <List onOpen={open} />
           </div>
           <Create onCreated={open} />

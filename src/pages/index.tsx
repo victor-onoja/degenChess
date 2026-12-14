@@ -16,6 +16,7 @@ import { Wordmark } from "../components/Wordmark";
 import { Yard } from "../components/Yard";
 import { FeedbackLink } from "../components/Feedback";
 import { Leaderboard } from "../components/Leaderboard";
+import { NextUp } from "../components/NextUp";
 import { TournamentTeaser } from "../components/TournamentTeaser";
 
 const AttractArena = dynamic(() => import("../components/arena/AttractArena"), { ssr: false });
@@ -175,6 +176,7 @@ const Home: NextPage = () => {
                   </button>
                 </p>
                 <FreshStart />
+                <NextUp className="mt-5" />
               </>
             )}
           </div>
@@ -184,6 +186,7 @@ const Home: NextPage = () => {
       <main className="mx-auto max-w-[1240px] px-5 pb-24 sm:px-10">
         <section id="yard" className="scroll-mt-6 pt-16">
           {hasAccount && !IS_MAINNET && <FreshStart />}
+          {hasAccount && <NextUp className="mb-8" />}
           {onboarding && (
             <p className="mt-6 max-w-xl font-bold">
               You&apos;re in. 1 passkey tap, {onboarding.seconds.toFixed(1)}s to your first transaction on Monad. No seed phrase,
