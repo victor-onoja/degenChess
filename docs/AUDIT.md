@@ -2,14 +2,36 @@
 
 Thanks for looking at this. This page tells you what to review, what the contract is meant to guarantee, and what we already know is weak, so you can spend your time on what we don't know.
 
-## Scope
+## Start here: the pre-mainnet audit (December 2026)
+
+We are launching on Monad mainnet with USDC, capped: $10 a game for new accounts and 5,000 USDC in the contract at
+most. These are the contracts that go live, at v11. Solidity 0.8.24, optimizer 200 runs, OpenZeppelin 5.6, no proxies.
+
+| Contract | Lines of code | Holds money |
+| --- | --- | --- |
+| `contracts/DegenChess.sol` | 741 | Yes: stakes, payouts, fees |
+| `contracts/Tournaments.sol` | 377 | Yes: entry fees and prizes |
+| `contracts/PlayerNames.sol` | 29 | No |
+
+**Not in this audit:** `ChessReferee.sol` and `ChessRatings.sol`. Neither is deployed at launch. On mainnet the
+`arbiter` is our own referee server's address, which calls `arbitrate` directly; the owner is a 2-of-3 Safe.
+
+**What matters most to us**, in order: money leaving that shouldn't; money stuck; a payout blocked or changed by
+someone outside the game; what the `arbiter`, `riskOperator` or `owner` key could do if stolen. Versions 9 to 11
+(trust tiers, freezes, penalties, player limits, the total cap, held prizes, fees) have **never been reviewed**
+and deserve the most time: their questions are at the end of this page. Earlier sections describe v8 where they
+mention a fixed 2.5% fee; the fee is now set by the owner, at most 20%, and fixed into each game.
+
+`npm install && npm test` runs 56 contract tests.
+
+## Full scope and background
 
 | In scope | Where | Notes |
 | --- | --- | --- |
 | Game contract | `contracts/DegenChess.sol` (Solidity 0.8.24, OpenZeppelin 5) | The only contract that holds funds |
 | Referee | `contracts/ChessReferee.sol`, `cre/referee/` | Receives verdicts from a Chainlink CRE workflow and calls `arbitrate` |
 | Usernames | `contracts/PlayerNames.sol` | Holds no funds |
-| Tournaments | `contracts/Tournaments.sol` | **Holds funds when a tournament has an entry fee.** Entry fees form a pot; `record` reads finished games from `DegenChess` (stake, both players joined, created after the start, first game per pair); `settle` pays the pot by points (winner takes all, or 50/30/20, ties sharing places) once every pairing is recorded or the deadline passes. No fee, no owner, no admin. `leave` and `cancel` refund before the start |
+| Tournaments | `contracts/Tournaments.sol` | **Holds funds when a tournament has an entry fee.** Entry fees form a pot; `record` reads finished games from `DegenChess` (stake, both players joined, created after the start, first game per pair); `settle` pays the pot by points (winner takes all, or 50/30/20, ties sharing places) once every pairing is recorded or the deadline passes. Since v11 it has an owner, who can set a house cut (at most 20%, fixed per tournament) and withdraw it, and nothing else. `leave` and `cancel` refund before the start |
 | Key handling in the browser | `src/lib/mera.ts`, `src/lib/account.tsx` | Passkey-derived keys, signing sessions |
 | Faucet | `src/pages/api/drip.ts` | Testnet only |
 | Audience count | `src/pages/api/watch.ts` | In-memory head-count of spectators; anyone can inflate it, nothing depends on it |
@@ -20,13 +42,13 @@ Deployed on Monad testnet (chain 10143): Away Chess v11 `0x337bfaa29b2c0f3b8b248
 
 Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
 
-Run the tests with `npm install && npm test` (43 contract tests, including random legal games cross-checked against chess.js) and `cd cre/referee && bun install && node --test judge.test.ts` (the referee's judging logic).
+Run the tests with `npm install && npm test` (56 contract tests, including random legal games cross-checked against chess.js) and `cd cre/referee && bun install && node --test judge.test.ts` (the referee's judging logic).
 
 ## What the contract does
 
 Two players each escrow the same ERC-20 stake. Every move is a transaction. The contract keeps the board in one `uint256` (4 bits per square) so it can see captures, and each capture moves that piece's value from the victim's balance to the capturer's. Piece weights are pawn 1, knight 3, bishop 3, rook 5, queen 9; a side's 15 non-king pieces sum to 39, so they are worth exactly one stake.
 
-When the game ends, the winner takes the loser's balance except what the loser gained through captures. A draw leaves the capture-adjusted balances as they are and charges no fee. When a game is won, a 2.5% fee on the pot accrues to the owner, less referral shares: each player can record a referrer once (`setReferrer`), who is credited 20% of that player's half of the fee (`referralEarnings`, pulled with `withdrawReferralEarnings`). Players withdraw their own payout.
+When the game ends, the winner takes the loser's balance except what the loser gained through captures. A draw leaves the capture-adjusted balances as they are and charges no fee. When a game is won, a fee on the pot (set by the owner, at most 20%, fixed into the game when it is created; 5% at launch) accrues to the owner, less referral shares: each player can record a referrer once (`setReferrer`), who is credited 20% of that player's half of the fee (`referralEarnings`, pulled with `withdrawReferralEarnings`). Players withdraw their own payout.
 
 A game ends by `resign`, `acceptDraw`, `claimTimeout` (the player not on move, after `moveTimeout`), or `arbitrate` (the owner, or the registered `arbiter`).
 
@@ -116,7 +138,7 @@ An independent reviewer read the contracts. What they raised, what we found whil
 - The stats correction in `penalize` decrements counters: is there any order of calls that underflows them?
 - Can the owner or risk operator chain `freeze`/`unfreeze` to hold an account longer than 14 days in any 21?
 - `withdrawableAt` reads the player's *current* tier: promotion releases a hold early, demotion extends it. Intended, but worth a look.
-- Tournament prize pots (`Tournaments.sol`) are paid out directly and do not yet go through the hold.
+- Tournament prize pots were paid out directly in v9; since v10 they go through the hold (next section).
 
 ## Responsible play, launch cap and tournament prizes (v10, added 22 November 2026, NOT yet reviewed)
 
