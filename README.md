@@ -152,6 +152,12 @@ Staked chess attracts engine users and people moving money between their own acc
 
 The app shows the limit when a stake is above it, and a countdown on held winnings. Open numbers from the contract are at `/stats` (`/api/metrics`, or `node tools/metrics.mjs` from a terminal).
 
+### Install and notifications
+
+The site installs as an app (a web app manifest and icons; on iPhone, Share then Add to Home Screen). A small service worker shows notifications and nothing else: it caches nothing, so a page that moves money is never served out of date. A player turns notifications on from the waiting screen ("Notify me when someone sits down") or in **Your money**, where they choose **My games** (someone sat down at your board, a cup opponent opened your game, your move in a game without a clock) and **Cups** (half an hour before each cup, never to a player on a break they chose). There are no promotional notifications.
+
+Turning them on asks the browser, then the passkey once: the player signs a short message naming the device, so nobody can sign a device up for someone else's games. `/api/push` keeps the sign-ups in Upstash Redis (Vercel Storage), and the notifier (`tools/notify`, run on the server, see [deploy/notify](deploy/notify/README.md)) watches the contract and sends the pushes. Only the browsers' own push services are accepted as push addresses. Without the store or `NEXT_PUBLIC_VAPID_PUBLIC_KEY` the option doesn't show.
+
 ## Project layout
 
 ```text
@@ -173,6 +179,8 @@ public/set/, public/armies/  3D models: the Staunton set and the character armie
 src/lib/mera.ts              passkey ceremonies and key derivation
 src/lib/account.tsx          account provider: sessions, prompt-free vs re-prompt signing
 src/pages/api/drip.ts        testnet faucet
+src/pages/api/push.ts        notification sign-ups (Upstash); public/sw.js shows them
+tools/notify/                the notifier: contract events to push notifications (deploy/notify)
 src/lib/                     move encoding/replay, contract hooks
 tools/e2e/passkey-game.mjs   two-player browser test with simulated passkeys
 tools/e2e/pairing.mjs        quick pairing between three players, and the draw on time
@@ -181,6 +189,7 @@ tools/e2e/core-flows.mjs     cancel, tap-to-move on a phone, promotion, spectati
 tools/e2e/account-flows.mjs  usernames and the wallet
 tools/e2e/sandbox.mjs        the practice board
 tools/e2e/community.mjs      tournaments, audience count, leaderboard, feedback
+tools/e2e/notifications.mjs  notifications: sign-up, the notifier's push, the service worker, the toggles
 tools/e2e/voices.mjs         voices speak one at a time, music dips under them
 tools/e2e/test-plan.mjs      walks docs/TEST-PLAN.md step by step on a phone and a laptop
 tools/e2e/rating.mjs         linking a chess.com account (a stand-in plays chess.com)
@@ -229,12 +238,14 @@ npm test          # contract tests
 (cd cre/referee && node --test judge.test.ts)   # the referee's judging logic
 (cd cre/rating && node --test assess.test.ts)   # the rating workflow's decision
 node --test tools/risk/signals.test.mjs          # fair-play signals and promotion rules
+node --no-warnings --test tools/notify/notify.test.mjs   # who is notified, the push-address allowlist, a real encrypted push
 node tools/e2e/passkey-game.mjs   # browser test, needs the app running (APP_URL, default localhost:3000)
 node tools/e2e/core-flows.mjs     # the other core flows; local chain only (it moves the chain clock)
 node tools/e2e/account-flows.mjs  # usernames (taken, claim) and sending money by username
 node tools/e2e/sandbox.mjs        # the practice board on desktop and phone
 node tools/e2e/community.mjs      # a tournament end to end, the audience count, the leaderboard, feedback
 node tools/e2e/voices.mjs         # voices never overlap; the music dips under them
+node tools/e2e/notifications.mjs  # notifications end to end; the app needs the stand-in store (see the file's header)
 NEXT_PUBLIC_CONTRACT_ADDRESS=0x... node tools/e2e/test-plan.mjs   # every step of the hands-on plan; local chain only
 npm run lint
 npm run build

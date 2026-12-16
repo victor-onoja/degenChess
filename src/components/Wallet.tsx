@@ -10,6 +10,7 @@ import { formatToken, sameAddress } from "../lib/format";
 import { cleanName, NAME_RULE, namesContract, useNames } from "../lib/names";
 import { Icon } from "./Icon";
 import { RatingLink } from "./RatingLink";
+import { NotificationsSection } from "./Notifications";
 import { ResponsiblePlay } from "./ResponsiblePlay";
 import { inviteUrl, shareInvite } from "../lib/share";
 
@@ -196,6 +197,8 @@ export function Wallet({ onClose }: { onClose: () => void }) {
 
         {/* Hidden where no ratings register is deployed (mainnet, until one is). */}
         {RATINGS_ADDRESS && <RatingLink />}
+
+        <NotificationsSection />
 
         <ResponsiblePlay />
 

@@ -36,6 +36,7 @@ mention a fixed 2.5% fee; the fee is now set by the owner, at most 20%, and fixe
 | Faucet | `src/pages/api/drip.ts` | Testnet only |
 | Audience count | `src/pages/api/watch.ts` | In-memory head-count of spectators; anyone can inflate it, nothing depends on it |
 | Quick pairing | `src/pages/api/seek.ts`, `src/lib/seek.ts` | In-memory list of games whose creator is waiting; anyone can add to it. The app reads each game from the contract before staking |
+| Notifications | `src/pages/api/push.ts`, `src/lib/push.ts`, `src/lib/pushShared.ts`, `public/sw.js`, `tools/notify/` | Push sign-ups in Upstash Redis, each signed by the account's money key; only the four browser push services are accepted as push addresses (checked on sign-up and again before sending, against SSRF from the server). Holds no money and signs no transactions |
 
 Out of scope: `contracts/test/MockUSD.sol` (a test token anyone can mint), the 3D rendering code.
 

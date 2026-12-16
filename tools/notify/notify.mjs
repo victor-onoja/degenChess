@@ -1,0 +1,305 @@
+// The Away Chess notifier: watches the game contract and sends the notifications players asked for
+// (signed up on the website through /api/push, kept in Upstash Redis). Nothing promotional, ever:
+//
+//   games  someone sat down at your board; a cup opponent opened a game you can take; your move, in a
+//          game without a clock
+//   cups   half an hour before each cup in src/lib/events.ts (not to anyone on a self-chosen break)
+//
+// Environment: KV_REST_API_URL, KV_REST_API_TOKEN (the same store as the website), VAPID_PUBLIC_KEY,
+// VAPID_PRIVATE_KEY (the website has the public one as NEXT_PUBLIC_VAPID_PUBLIC_KEY), VAPID_SUBJECT (the
+// site's https address, which push services contact if something goes wrong; default https://test.awaychess.com), CHAIN (monad for mainnet, localhost, testnet by default), RPC_URL,
+// CHESS_ADDRESS / TOURNAMENTS_ADDRESS / NAMES_ADDRESS, STATE_FILE, NOTIFY_INTERVAL_SECONDS (default 4),
+// NOTIFY_DRY_RUN=1 (log instead of sending).
+//
+//   node --no-warnings tools/notify/notify.mjs
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { parseAbi, parseAbiItem } from "viem";
+import * as webpush from "web-push";
+import { MONAD_MAINNET, MONAD_TESTNET } from "../../src/deployments.ts";
+import { EVENTS, EVENTS_LIVE } from "../../src/lib/events.ts";
+import { isPushEndpoint, keys } from "../../src/lib/pushShared.ts";
+import { chessAbi, readGames, STATUS, target } from "../risk/chain.mjs";
+
+const extraAbi = parseAbi([
+  "function selfExcludedUntil(address) view returns (uint64)",
+  "function count() view returns (uint256)",
+  "function get(uint256) view returns (address host, string name, uint256 stake, uint32 clockBase, uint32 clockIncrement, uint64 createdAt, uint256 firstGameId, bool started, address[] players)",
+  "function getPrize(uint256) view returns (uint256 entryFee, uint8 prizeMode, uint64 deadline, uint256 pot, bool settled, bool cancelled, uint16 recorded, uint16[] playerPoints, uint256[] prizes)",
+  "function namesOf(address[]) view returns (string[])",
+]);
+const EVENTS_ABI = [
+  parseAbiItem("event GameCreated(uint256 indexed gameId, address indexed white, uint256 stake)"),
+  parseAbiItem("event PlayerJoined(uint256 indexed gameId, address indexed black)"),
+  parseAbiItem("event MoveMade(uint256 indexed gameId, address indexed player, uint16 move, uint8 captured, uint256 value)"),
+];
+
+const MAX_RANGE = 90n; // Monad's RPC answers getLogs for at most 100 blocks
+const CUP_LEAD_MS = 30 * 60 * 1000;
+const RECENT_TOURNAMENTS = 20;
+
+const lower = (a) => a.toLowerCase();
+const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+// ---- Messages (pure, tested in notify.test.mjs) ----
+
+/** The creator of a game someone just joined: who sat down, and which colour they have. */
+export function seatedMessage({ gameId, joinerName, creatorIsWhite }) {
+  return {
+    title: `${joinerName} sat down`,
+    body: creatorIsWhite ? "Your game has started. You're White: your move, and your clock is running." : "Your game has started. You're Black: they move first.",
+    url: `/?game=${gameId}`,
+    tag: `game-${gameId}`,
+  };
+}
+
+export function cupGameMessage({ gameId, creatorName, cup }) {
+  return {
+    title: `${creatorName} is ready to play`,
+    body: `They opened your game in ${cup}. The first opponent to sit down plays them.`,
+    url: `/?game=${gameId}`,
+    tag: `cup-${gameId}`,
+  };
+}
+
+export function yourMoveMessage({ gameId, moverName }) {
+  return { title: "Your move", body: `${moverName} has moved in your game without a clock.`, url: `/?game=${gameId}`, tag: `game-${gameId}` };
+}
+
+export function cupReminder({ name, tournament }) {
+  return {
+    title: `${name} starts in 30 minutes`,
+    body: "Open Away Chess to take your seat.",
+    url: tournament === undefined ? "/tournaments" : `/tournaments?t=${tournament}`,
+    tag: `cup-${name}`,
+  };
+}
+
+/** The cups due a reminder now: starting within half an hour, not started yet, and not reminded about. */
+export function dueReminders(now, reminded, events = EVENTS) {
+  return events.filter((e) => {
+    if (e.launch) return false;
+    const start = Date.parse(e.at);
+    return now >= start - CUP_LEAD_MS && now < start && !reminded.includes(e.name);
+  });
+}
+
+/**
+ * The cup players to tell about a game `creator` just opened: the tournament is running, the game counts
+ * for it (same stake, after its first game), and they have not played the creator yet.
+ */
+export function cupOpponents({ tournament, gameId, creator, stake, games }) {
+  const t = tournament;
+  const players = t.players.map(lower);
+  if (!t.started || !players.includes(lower(creator)) || stake !== t.stake || BigInt(gameId) < t.firstGameId) return [];
+  const played = new Set();
+  for (const g of games) {
+    if (BigInt(g.id) < t.firstGameId || g.stake !== t.stake) continue;
+    if (g.status !== STATUS.Active && g.status !== STATUS.Finished) continue;
+    const [w, b] = [lower(g.white), lower(g.black)];
+    if (w === lower(creator)) played.add(b);
+    if (b === lower(creator)) played.add(w);
+  }
+  return players.filter((p) => p !== lower(creator) && !played.has(p));
+}
+
+// ---- Storage ----
+
+export function connectStore({ url, token }) {
+  return async function run(...commands) {
+    const res = await fetch(`${url.replace(/\/$/, "")}/pipeline`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(commands),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`store answered ${res.status}`);
+    const out = await res.json();
+    const failed = out.find((r) => r.error);
+    if (failed) throw new Error(`store: ${failed.error}`);
+    return out.map((r) => r.result);
+  };
+}
+
+/**
+ * Sends `message` to every device of `player` signed up for `topic`. Devices the push service says are
+ * gone (404, 410) are forgotten. Returns how many were sent.
+ */
+export async function notify({ run, k, send, player, topic, message, ttl, testHost, log = console.log }) {
+  const [list] = await run(["HGETALL", k.player(player)]);
+  let sent = 0;
+  for (let i = 0; i + 1 < (list?.length ?? 0); i += 2) {
+    const id = list[i];
+    let device;
+    try {
+      device = JSON.parse(list[i + 1]);
+    } catch {
+      continue;
+    }
+    if (!device.topics?.includes(topic)) continue;
+    if (!isPushEndpoint(device.subscription?.endpoint, testHost)) continue; // checked on the way in too
+    try {
+      await send(device.subscription, JSON.stringify(message), { TTL: ttl, urgency: "high", timeout: 10_000 });
+      sent++;
+    } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) {
+        await run(["HDEL", k.player(player), id], ["DEL", k.device(id)]);
+        const [left] = await run(["HLEN", k.player(player)]);
+        if (Number(left) === 0) await run(["SREM", k.all, player]);
+        log(`forgot a device of ${short(player)} (push service answered ${e.statusCode})`);
+      } else log(`push to ${short(player)} failed: ${e.statusCode ?? ""} ${e.body ?? e.message}`.trim());
+    }
+  }
+  return sent;
+}
+
+// ---- The watcher ----
+
+function config() {
+  const t = target();
+  const live = process.env.CHAIN === "monad" ? MONAD_MAINNET : process.env.CHAIN === "localhost" ? {} : MONAD_TESTNET;
+  return {
+    ...t,
+    tournaments: process.env.TOURNAMENTS_ADDRESS ?? (live.tournaments || undefined),
+    names: process.env.NAMES_ADDRESS ?? (live.names || undefined),
+    stateFile: process.env.STATE_FILE ?? "tools/notify/.state.json",
+    interval: Number(process.env.NOTIFY_INTERVAL_SECONDS ?? 4) * 1000,
+    dryRun: process.env.NOTIFY_DRY_RUN === "1",
+    testHost: process.env.CHAIN === "localhost" ? process.env.PUSH_TEST_HOST : undefined,
+  };
+}
+
+async function main() {
+  const c = config();
+  if (!c.chess) throw new Error("No game contract: set CHESS_ADDRESS.");
+  const kvUrl = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
+  const kvToken = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!kvUrl || !kvToken) throw new Error("Set KV_REST_API_URL and KV_REST_API_TOKEN (the website's Upstash store).");
+  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) throw new Error("Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY.");
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "https://test.awaychess.com", process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+
+  const run = connectStore({ url: kvUrl, token: kvToken });
+  const k = keys(c.chain.id);
+  const log = (...a) => console.log(new Date().toISOString(), ...a);
+  const send = c.dryRun ? async (sub, payload) => log(`dry run: would send ${payload}`) : (sub, payload, opts) => webpush.sendNotification(sub, payload, opts);
+  const read = (address, abi, functionName, args) => c.public.readContract({ address, abi, functionName, args });
+
+  // State: which contract and block we are up to, and the cups already reminded about.
+  let state = existsSync(c.stateFile) ? JSON.parse(readFileSync(c.stateFile, "utf8")) : {};
+  if (lower(state.chess ?? "") !== lower(c.chess)) state = { chess: c.chess, nextBlock: null, reminded: [] };
+  const save = () => writeFileSync(c.stateFile, JSON.stringify(state, null, 1)); // also the uptime heartbeat
+
+  const names = new Map();
+  async function nameOf(a) {
+    if (!names.has(lower(a)) && c.names) {
+      const [n] = await read(c.names, extraAbi, "namesOf", [[a]]).catch(() => [""]);
+      if (n) names.set(lower(a), n);
+    }
+    return names.get(lower(a)) ?? short(a);
+  }
+  const noClock = new Map(); // gameId -> true when the game has no clock (never changes)
+  async function hasNoClock(id) {
+    if (!noClock.has(id)) {
+      const [base] = await read(c.chess, chessAbi, "getClock", [id]);
+      noClock.set(id, Number(base) === 0);
+    }
+    return noClock.get(id);
+  }
+
+  async function runningCups() {
+    if (!c.tournaments) return [];
+    const count = Number(await read(c.tournaments, extraAbi, "count"));
+    const out = [];
+    for (let i = count - 1; i >= 0 && i >= count - RECENT_TOURNAMENTS; i--) {
+      const [host, name, stake, , , , firstGameId, started, players] = await read(c.tournaments, extraAbi, "get", [BigInt(i)]);
+      if (!started) continue;
+      const [, , deadline, , settled, cancelled] = await read(c.tournaments, extraAbi, "getPrize", [BigInt(i)]);
+      if (settled || cancelled || (deadline > 0n && Number(deadline) * 1000 < Date.now())) continue;
+      out.push({ id: i, host, name, stake, firstGameId, started, players });
+    }
+    return out;
+  }
+
+  const games = (player, message, ttl) => notify({ run, k, send, player: lower(player), topic: "games", message, ttl, testHost: c.testHost, log });
+
+  async function handle(ev) {
+    const id = ev.args.gameId;
+    if (ev.eventName === "PlayerJoined") {
+      const [white, black] = await read(c.chess, chessAbi, "getGame", [id]);
+      const joiner = ev.args.black;
+      const creator = lower(white) === lower(joiner) ? black : white;
+      const n = await games(creator, seatedMessage({ gameId: id, joinerName: await nameOf(joiner), creatorIsWhite: lower(creator) === lower(white) }), 300);
+      if (n) log(`game ${id}: told ${short(creator)} someone sat down`);
+    } else if (ev.eventName === "GameCreated") {
+      const creator = ev.args.white;
+      const cups = (await runningCups()).filter((t) => t.players.some((p) => lower(p) === lower(creator)) && t.stake === ev.args.stake);
+      if (!cups.length) return;
+      const from = Number(cups.reduce((m, t) => (t.firstGameId < m ? t.firstGameId : m), cups[0].firstGameId));
+      const { games: all } = await readGames(c, from);
+      for (const t of cups) {
+        for (const p of cupOpponents({ tournament: t, gameId: id, creator, stake: ev.args.stake, games: all })) {
+          const n = await games(p, cupGameMessage({ gameId: id, creatorName: await nameOf(creator), cup: t.name }), 900);
+          if (n) log(`game ${id}: told ${short(p)} a cup opponent is ready`);
+        }
+      }
+    } else if (ev.eventName === "MoveMade") {
+      if (!(await hasNoClock(id))) return;
+      const [white, black, , , , status] = await read(c.chess, chessAbi, "getGame", [id]);
+      if (Number(status) !== STATUS.Active) return;
+      const mover = ev.args.player;
+      const other = lower(mover) === lower(white) ? black : white;
+      await games(other, yourMoveMessage({ gameId: id, moverName: await nameOf(mover) }), 86_400);
+    }
+  }
+
+  async function remindCups() {
+    if (!EVENTS_LIVE) return;
+    for (const e of dueReminders(Date.now(), state.reminded)) {
+      state.reminded.push(e.name);
+      save(); // before sending: a restart must not remind twice
+      const [players] = await run(["SMEMBERS", k.all]);
+      let sent = 0;
+      for (const p of players ?? []) {
+        const until = await read(c.chess, extraAbi, "selfExcludedUntil", [p]).catch(() => 0n);
+        if (Number(until) * 1000 > Date.now()) continue; // on a break they chose: no cup reminders
+        const ttl = Math.max(60, Math.floor((Date.parse(e.at) - Date.now()) / 1000));
+        sent += await notify({ run, k, send, player: p, topic: "cups", message: cupReminder(e), ttl, testHost: c.testHost, log });
+      }
+      log(`${e.name}: reminded ${sent} device(s)`);
+    }
+  }
+
+  log(`notifier watching ${c.chess} on chain ${c.chain.id}${c.dryRun ? " (dry run)" : ""}`);
+  for (;;) {
+    try {
+      const head = await c.public.getBlockNumber();
+      if (state.nextBlock === null) state.nextBlock = head.toString();
+      let from = BigInt(state.nextBlock);
+      while (from <= head) {
+        const to = from + MAX_RANGE - 1n < head ? from + MAX_RANGE - 1n : head;
+        const logs = await c.public.getLogs({ address: c.chess, events: EVENTS_ABI, fromBlock: from, toBlock: to });
+        for (const ev of logs) {
+          try {
+            await handle(ev);
+          } catch (e) {
+            log(`event ${ev.eventName} ${ev.args.gameId}: ${e.shortMessage ?? e.message}`);
+          }
+        }
+        from = to + 1n;
+        state.nextBlock = from.toString();
+      }
+      await remindCups();
+      save();
+    } catch (e) {
+      log(`pass failed: ${e.shortMessage ?? e.message}`);
+    }
+    await new Promise((r) => setTimeout(r, c.interval));
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+}

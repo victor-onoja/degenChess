@@ -15,7 +15,8 @@ SITE_URL="${SITE_URL:-https://test.awaychess.com}"
 # Leave the file empty (name|container||) for a container with its own Docker health check.
 SERVICES="${SERVICES:-Referee|degenchess-referee-referee-1|/state/referee-state.json|180
 Risk service|awaychess-risk-risk-1|/state/risk-state.json|1200
-Anti-cheat|awaychess-anticheat-anticheat-1||}"
+Anti-cheat|awaychess-anticheat-anticheat-1||
+Notifier|awaychess-notify-notify-1|/state/notify-state.json|180}"
 REPEAT_SECONDS="${REPEAT_SECONDS:-21600}" # remind every 6 hours while something stays down
 STATE_DIR="${STATE_DIR:-./state}"
 mkdir -p "$STATE_DIR"

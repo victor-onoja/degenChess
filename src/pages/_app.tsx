@@ -8,11 +8,16 @@ import { WagmiProvider } from "wagmi";
 import { config } from "../wagmi";
 import { AccountProvider } from "../lib/account";
 import { rememberReferrer } from "../lib/referral";
+import { catchInstallPrompt, registerWorker } from "../lib/push";
 
 const client = new QueryClient();
 
 function MyApp({ Component, pageProps }: AppProps) {
   useEffect(rememberReferrer, []);
+  useEffect(() => {
+    catchInstallPrompt();
+    registerWorker();
+  }, []);
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={client}>

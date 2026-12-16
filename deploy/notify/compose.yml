@@ -1,0 +1,12 @@
+name: awaychess-notify
+services:
+  notify:
+    build: .
+    restart: unless-stopped
+    env_file: .env # KV_REST_API_URL, KV_REST_API_TOKEN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, optional CHAIN / CHESS_ADDRESS / VAPID_SUBJECT
+    volumes:
+      - state:/state
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+volumes:
+  state:

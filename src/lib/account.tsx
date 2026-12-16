@@ -65,6 +65,8 @@ interface AccountContext {
   sendGame: (label: string, call: Call, quiet?: Quiet) => Promise<TransactionReceipt | null>;
   /** Re-prompts for the passkey, then signs the calls in order with the money key. */
   sendMoney: (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>) => Promise<TransactionReceipt | null>;
+  /** Asks for the passkey and signs a plain message with the money key (no transaction, no toast). */
+  signNote: (message: (address: `0x${string}`) => string) => Promise<{ address: `0x${string}`; signature: `0x${string}` }>;
   /** MON to attach to createGame/joinGame so the game key can pay for a full game of moves. */
   gameKeyTopUp: (gameKey: `0x${string}`) => Promise<bigint>;
 }
@@ -359,14 +361,37 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [address, adopt, track]
   );
 
+  const signNote = useCallback(
+    async (message: (address: `0x${string}`) => string) => {
+      let sessions: Awaited<ReturnType<typeof unlockAccount>>;
+      try {
+        sessions = await unlockAccount();
+      } catch (e) {
+        throw new Error(passkeyErrorMessage(e));
+      }
+      try {
+        if (address && sessions.money.address !== address) {
+          sessions.game.end();
+          throw new Error("That passkey belongs to a different account.");
+        }
+        adopt(sessions);
+        const signature = await sessions.money.account.signMessage({ message: message(sessions.money.address) });
+        return { address: sessions.money.address, signature };
+      } finally {
+        sessions.money.end();
+      }
+    },
+    [address, adopt]
+  );
+
   const gameKeyTopUp = useCallback(async (key: `0x${string}`) => {
     const balance = await publicClient.getBalance({ address: key });
     return balance >= GAME_KEY_GAS_TARGET ? 0n : GAME_KEY_GAS_TARGET - balance;
   }, []);
 
   const value = useMemo(
-    () => ({ address, gameKey, unlocked, returning, busy, onboarding, signUp, unlock, lock, signOut, sendGame, sendMoney, gameKeyTopUp }),
-    [address, gameKey, unlocked, returning, busy, onboarding, signUp, unlock, lock, signOut, sendGame, sendMoney, gameKeyTopUp]
+    () => ({ address, gameKey, unlocked, returning, busy, onboarding, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp }),
+    [address, gameKey, unlocked, returning, busy, onboarding, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
