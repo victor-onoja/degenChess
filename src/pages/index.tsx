@@ -175,6 +175,17 @@ const Home: NextPage = () => {
                     I have a passkey
                   </button>
                 </p>
+                <p className="soft mt-2 text-xs">
+                  By playing you confirm you&apos;re 18 or older and agree to the{" "}
+                  <Link className="link" href="/terms">
+                    terms
+                  </Link>{" "}
+                  and{" "}
+                  <Link className="link" href="/privacy">
+                    privacy notice
+                  </Link>
+                  .
+                </p>
                 <FreshStart />
                 <NextUp className="mt-5" />
               </>
@@ -300,6 +311,12 @@ const Home: NextPage = () => {
                 {IS_MAINNET ? "New here" : "Real money"}
               </Link>
             )}
+            <Link className="link" href="/terms">
+              Terms
+            </Link>
+            <Link className="link" href="/privacy">
+              Privacy
+            </Link>
             <Link className="link" href="/credits">
               Credits
             </Link>

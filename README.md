@@ -152,6 +152,10 @@ Staked chess attracts engine users and people moving money between their own acc
 
 The app shows the limit when a stake is above it, and a countdown on held winnings. Open numbers from the contract are at `/stats` (`/api/metrics`, or `node tools/metrics.mjs` from a terminal).
 
+### Terms and privacy
+
+`/terms` and `/privacy` are linked from the footer and the sign-up form, which says that playing means being 18 or older and agreeing to them. The game fee and the tournament cut shown in the terms are read from the contracts. Set `NEXT_PUBLIC_OPERATOR` (who runs the site) and `NEXT_PUBLIC_CONTACT_EMAIL` to show them in the Contact sections; without them, Contact points to the feedback form and Discord.
+
 ### Install and notifications
 
 The site installs as an app (a web app manifest and icons; on iPhone, Share then Add to Home Screen). A small service worker shows notifications and nothing else: it caches nothing, so a page that moves money is never served out of date. A player turns notifications on from the waiting screen ("Notify me when someone sits down") or in **Your money**, where they choose **My games** (someone sat down at your board, a cup opponent opened your game, your move in a game without a clock) and **Cups** (half an hour before each cup, never to a player on a break they chose). There are no promotional notifications.

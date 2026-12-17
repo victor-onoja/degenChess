@@ -22,6 +22,10 @@ export const EXPLORER_URL = CHAIN.blockExplorers?.default.url ?? "";
 /** The community's Discord invite, shown in the footer and the feedback form when set. */
 export const DISCORD_URL = /^https:\/\/discord\.(gg|com)\//.test(process.env.NEXT_PUBLIC_DISCORD_URL ?? "") ? process.env.NEXT_PUBLIC_DISCORD_URL! : "";
 
+/** Who runs the site and how to reach them, for the terms and privacy pages. */
+export const OPERATOR = process.env.NEXT_PUBLIC_OPERATOR ?? "";
+export const CONTACT_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "") ? process.env.NEXT_PUBLIC_CONTACT_EMAIL! : "";
+
 export const TOKEN_SYMBOL = process.env.NEXT_PUBLIC_TOKEN_SYMBOL ?? (IS_MAINNET ? "USDC" : "tUSD");
 export const TOKEN_DECIMALS = Number(process.env.NEXT_PUBLIC_TOKEN_DECIMALS ?? 6);
 /** The testnet stake token (MockUSD) lets anyone mint; hide the faucet for a real stablecoin. */

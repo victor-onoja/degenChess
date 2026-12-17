@@ -136,7 +136,7 @@ export function RatingLink() {
               </button>
             </p>
           )}
-          <p className="soft mt-3 text-xs">A Chainlink workflow reads your public chess.com profile and writes your rating on Monad. Linking asks for your passkey.</p>
+          <p className="soft mt-3 text-xs">We read your public chess.com profile and write your rating on Monad, where anyone can see it. Linking asks for your passkey.</p>
         </>
       )}
     </section>
