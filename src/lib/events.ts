@@ -18,10 +18,7 @@ const ANNOUNCED = process.env.NEXT_PUBLIC_LAUNCH_ANNOUNCED === "true";
 const EIGHT = "8 players, 3 + 2 blitz, everyone plays everyone. Test dollars.";
 
 export const EVENTS: LaunchEvent[] = [
-  { name: "Test Cup 1", at: "2026-12-18T18:00:00Z", hours: 3, line: EIGHT },
-  { name: "Test Cup 2", at: "2026-12-20T18:00:00Z", hours: 3, line: EIGHT },
-  { name: "Christmas Eve Cup", at: "2026-12-24T18:00:00Z", hours: 3, line: EIGHT },
-  { name: "Test Cup 4", at: "2026-12-27T18:00:00Z", hours: 3, line: EIGHT },
+  { name: "Mini Cup", at: "2026-12-27T18:00:00Z", hours: 3, line: EIGHT },
   { name: "New Year Cup", at: "2027-01-01T18:00:00Z", hours: 3, line: "16 players in two groups, 3 + 2 blitz. The last one on test dollars." },
   { name: "Real money launch", at: "2027-01-10T18:00:00Z", hours: 24, line: "Away Chess opens for real stakes.", launch: true },
 ];
