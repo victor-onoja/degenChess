@@ -210,6 +210,7 @@ Chess.com rating (needs a chess.com account; skip if you have none)
 A tournament with a prize pot (A hosts; B and C play)
 
 - [ ] 10.2 A opens **Tournaments**, names it `Test Cup`, Stake per game **$1**, Clock **5 + 3**, Prize pot **$5**, **Top three: 50 / 30 / 20**, Runs for **1 day**. Presses **Create and pay 5 tUSD**, confirms.
+- [ ] 10.2b Set **Starts** to about 40 minutes from now before creating it. The tournament page, the list and the home page all show the time. B, once in, presses **Remind me before it starts**; about 10 minutes later the phone gets "Test Cup starts in 30 minutes". A can press **Change the start time**.
 - [ ] 10.3 The page shows "Prize pot 5 tUSD", A in the player list, and **Invite players**. Share or copy the link.
 - [ ] 10.4 Press **All tournaments**: `Test Cup` is under **Open**, showing "1 player", "5 tUSD to enter, pot 5 tUSD so far" and "hosted by t_alice". Open it again.
 - [ ] 10.5 B and C open the link and press **Join for 5 tUSD**. The pot reads **15 tUSD**.

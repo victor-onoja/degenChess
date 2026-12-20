@@ -1,6 +1,6 @@
 # Road to launch
 
-Agreed 14 December 2026, reordered 20 December. The dates live in `src/lib/events.ts`. Everything starts at 19:00 Lagos time (18:00 UTC).
+Agreed 14 December 2026, reordered 20 December. These dates are a plan: the site shows only tournaments that have been created. Everything starts at 19:00 Lagos time (18:00 UTC).
 
 | When | What | Must be ready first |
 | --- | --- | --- |
@@ -23,8 +23,10 @@ holidays in it.
 
 - The site's tournaments hold up to 16 players and everyone plays everyone, so use groups of 8: 16 in one
   group would be 15 games each.
-- Create the tournament from a team account with **no prize pot** (the creator is also a player). Put its
-  number in `src/lib/events.ts` so the button opens it, and share the link on Discord an hour before.
+- Create the tournament from a team account with **no prize pot** (the creator is also a player) and **set its start
+  time**, a day ahead if you can. The home page then counts down to it, and everyone who joined and said yes
+  to notifications is reminded 30 minutes before. Share the link on Discord as soon as it exists.
+- Late? The host can move the start time on the tournament's page; players are reminded again.
 - Stake 1 tUSD, clock 3 + 2 (the form starts on 10 + 5). Press Start when all eight are in: nobody can join after that.
 - **Test MON:** a player uses about 0.3 a game plus 1 at sign-up, and the faucet pays it. Allow about 20 for
   each group of 8, and keep 25 in reserve. The two cups need about 60 in all.

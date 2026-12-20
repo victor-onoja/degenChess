@@ -3,13 +3,15 @@
 //
 //   games  someone sat down at your board; a cup opponent opened a game you can take; your move, in a
 //          game without a clock
-//   cups   half an hour before each cup in src/lib/events.ts (not to anyone on a self-chosen break)
+//   cups   to the players in a tournament: half an hour before the start time its host picked, and when
+//          the host starts it (not to anyone on a self-chosen break)
 //
 // Environment: KV_REST_API_URL, KV_REST_API_TOKEN (the same store as the website), VAPID_PUBLIC_KEY,
 // VAPID_PRIVATE_KEY (the website has the public one as NEXT_PUBLIC_VAPID_PUBLIC_KEY), VAPID_SUBJECT (the
 // site's https address, which push services contact if something goes wrong; default https://test.awaychess.com), CHAIN (monad for mainnet, localhost, testnet by default), RPC_URL,
 // CHESS_ADDRESS / TOURNAMENTS_ADDRESS / NAMES_ADDRESS, STATE_FILE, NOTIFY_INTERVAL_SECONDS (default 4),
-// NOTIFY_DRY_RUN=1 (log instead of sending).
+// NOTIFY_STARTS_SECONDS (how often start times are read from the store, default 60), NOTIFY_DRY_RUN=1 (log
+// instead of sending).
 //
 //   node --no-warnings tools/notify/notify.mjs
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,8 +19,8 @@ import { pathToFileURL } from "node:url";
 import { parseAbi, parseAbiItem } from "viem";
 import * as webpush from "web-push";
 import { MONAD_MAINNET, MONAD_TESTNET } from "../../src/deployments.ts";
-import { EVENTS, EVENTS_LIVE } from "../../src/lib/events.ts";
 import { isPushEndpoint, keys } from "../../src/lib/pushShared.ts";
+import { REMIND_SECONDS, startsKey } from "../../src/lib/startTime.ts";
 import { chessAbi, readGames, STATUS, target } from "../risk/chain.mjs";
 
 const extraAbi = parseAbi([
@@ -33,9 +35,9 @@ const EVENTS_ABI = [
   parseAbiItem("event PlayerJoined(uint256 indexed gameId, address indexed black)"),
   parseAbiItem("event MoveMade(uint256 indexed gameId, address indexed player, uint16 move, uint8 captured, uint256 value)"),
 ];
+const STARTED = parseAbiItem("event Started(uint256 indexed id, uint256 firstGameId, uint64 deadline)");
 
 const MAX_RANGE = 90n; // Monad's RPC answers getLogs for at most 100 blocks
-const CUP_LEAD_MS = 30 * 60 * 1000;
 const RECENT_TOURNAMENTS = 20;
 
 const lower = (a) => a.toLowerCase();
@@ -66,22 +68,22 @@ export function yourMoveMessage({ gameId, moverName }) {
   return { title: "Your move", body: `${moverName} has moved in your game without a clock.`, url: `/?game=${gameId}`, tag: `game-${gameId}` };
 }
 
-export function cupReminder({ name, tournament }) {
-  return {
-    title: `${name} starts in 30 minutes`,
-    body: "Open Away Chess to take your seat.",
-    url: tournament === undefined ? "/tournaments" : `/tournaments?t=${tournament}`,
-    tag: `cup-${name}`,
-  };
+/** To a tournament's players before it starts. `seconds` is how long is left; the host is told what only they can do. */
+export function cupReminder({ id, name, seconds, host = false }) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return { title: `${name} starts in ${minutes} ${minutes === 1 ? "minute" : "minutes"}`, body: host ? "You're the host: press Start once everyone is in." : "Be ready when the host starts it.", url: `/tournaments?t=${id}`, tag: `tournament-${id}` };
 }
 
-/** The cups due a reminder now: starting within half an hour, not started yet, and not reminded about. */
-export function dueReminders(now, reminded, events = EVENTS) {
-  return events.filter((e) => {
-    if (e.launch) return false;
-    const start = Date.parse(e.at);
-    return now >= start - CUP_LEAD_MS && now < start && !reminded.includes(e.name);
-  });
+export function cupStarted({ id, name }) {
+  return { title: `${name} has started`, body: "Your games are ready. Open it and press Play.", url: `/tournaments?t=${id}`, tag: `tournament-${id}` };
+}
+
+/** Remembers one reminder. A start time the host moves is a new one, so its players hear about it. */
+export const reminderKey = ({ id, startsAt }) => `${id}@${startsAt}`;
+
+/** The tournaments due a reminder at `now` (unix seconds): within half an hour of their start, and not reminded about. */
+export function dueReminders(now, reminded, starts) {
+  return starts.filter((s) => now >= s.startsAt - REMIND_SECONDS && now < s.startsAt && !reminded.includes(reminderKey(s)));
 }
 
 /**
@@ -164,6 +166,7 @@ function config() {
     names: process.env.NAMES_ADDRESS ?? (live.names || undefined),
     stateFile: process.env.STATE_FILE ?? "tools/notify/.state.json",
     interval: Number(process.env.NOTIFY_INTERVAL_SECONDS ?? 4) * 1000,
+    startsEvery: Number(process.env.NOTIFY_STARTS_SECONDS ?? 60) * 1000,
     dryRun: process.env.NOTIFY_DRY_RUN === "1",
     testHost: process.env.CHAIN === "localhost" ? process.env.PUSH_TEST_HOST : undefined,
   };
@@ -184,7 +187,7 @@ async function main() {
   const send = c.dryRun ? async (sub, payload) => log(`dry run: would send ${payload}`) : (sub, payload, opts) => webpush.sendNotification(sub, payload, opts);
   const read = (address, abi, functionName, args) => c.public.readContract({ address, abi, functionName, args });
 
-  // State: which contract and block we are up to, and the cups already reminded about.
+  // State: which contract and block we are up to, and the tournaments already reminded about.
   let state = existsSync(c.stateFile) ? JSON.parse(readFileSync(c.stateFile, "utf8")) : {};
   if (lower(state.chess ?? "") !== lower(c.chess)) state = { chess: c.chess, nextBlock: null, reminded: [] };
   const save = () => writeFileSync(c.stateFile, JSON.stringify(state, null, 1)); // also the uptime heartbeat
@@ -222,7 +225,26 @@ async function main() {
 
   const games = (player, message, ttl) => notify({ run, k, send, player: lower(player), topic: "games", message, ttl, testHost: c.testHost, log });
 
+  /** Sends each player in a tournament the message `messageFor` gives for them (none: skipped), leaving out players on a break they chose. */
+  async function tellPlayers({ players, messageFor, ttl }) {
+    let sent = 0;
+    for (const p of players) {
+      const message = messageFor(p);
+      if (!message) continue;
+      const until = await read(c.chess, extraAbi, "selfExcludedUntil", [p]).catch(() => 0n);
+      if (Number(until) * 1000 > Date.now()) continue;
+      sent += await notify({ run, k, send, player: lower(p), topic: "cups", message, ttl, testHost: c.testHost, log });
+    }
+    return sent;
+  }
+
   async function handle(ev) {
+    if (ev.eventName === "Started") {
+      const id = ev.args.id;
+      const [host, name, , , , , , , players] = await read(c.tournaments, extraAbi, "get", [id]);
+      const n = await tellPlayers({ players, messageFor: (p) => (lower(p) === lower(host) ? null : cupStarted({ id, name })), ttl: 1800 }); // the host pressed the button
+      return log(`tournament ${id}: told ${n} device(s) it started`);
+    }
     const id = ev.args.gameId;
     if (ev.eventName === "PlayerJoined") {
       const [white, black] = await read(c.chess, chessAbi, "getGame", [id]);
@@ -252,20 +274,25 @@ async function main() {
     }
   }
 
+  let startsReadAt = 0;
+  let starts = [];
   async function remindCups() {
-    if (!EVENTS_LIVE) return;
-    for (const e of dueReminders(Date.now(), state.reminded)) {
-      state.reminded.push(e.name);
+    if (!c.tournaments) return;
+    if (Date.now() - startsReadAt >= c.startsEvery) {
+      const [list] = await run(["HGETALL", startsKey(c.chain.id, c.tournaments)]);
+      starts = [];
+      for (let i = 0; i + 1 < (list?.length ?? 0); i += 2) starts.push({ id: list[i], startsAt: Number(list[i + 1]) });
+      startsReadAt = Date.now();
+    }
+    for (const s of dueReminders(Date.now() / 1000, state.reminded, starts)) {
+      const [host, name, , , , , , started, players] = await read(c.tournaments, extraAbi, "get", [BigInt(s.id)]);
+      const [, , , , , cancelled] = await read(c.tournaments, extraAbi, "getPrize", [BigInt(s.id)]);
+      state.reminded = [...state.reminded, reminderKey(s)].slice(-500);
       save(); // before sending: a restart must not remind twice
-      const [players] = await run(["SMEMBERS", k.all]);
-      let sent = 0;
-      for (const p of players ?? []) {
-        const until = await read(c.chess, extraAbi, "selfExcludedUntil", [p]).catch(() => 0n);
-        if (Number(until) * 1000 > Date.now()) continue; // on a break they chose: no cup reminders
-        const ttl = Math.max(60, Math.floor((Date.parse(e.at) - Date.now()) / 1000));
-        sent += await notify({ run, k, send, player: p, topic: "cups", message: cupReminder(e), ttl, testHost: c.testHost, log });
-      }
-      log(`${e.name}: reminded ${sent} device(s)`);
+      if (started || cancelled) continue;
+      const seconds = s.startsAt - Date.now() / 1000;
+      const n = await tellPlayers({ players, messageFor: (p) => cupReminder({ id: s.id, name, seconds, host: lower(p) === lower(host) }), ttl: Math.max(60, Math.floor(seconds)) });
+      log(`tournament ${s.id}: reminded ${n} device(s)`);
     }
   }
 
@@ -277,12 +304,12 @@ async function main() {
       let from = BigInt(state.nextBlock);
       while (from <= head) {
         const to = from + MAX_RANGE - 1n < head ? from + MAX_RANGE - 1n : head;
-        const logs = await c.public.getLogs({ address: c.chess, events: EVENTS_ABI, fromBlock: from, toBlock: to });
+        const logs = await c.public.getLogs({ address: c.tournaments ? [c.chess, c.tournaments] : c.chess, events: [...EVENTS_ABI, STARTED], fromBlock: from, toBlock: to });
         for (const ev of logs) {
           try {
             await handle(ev);
           } catch (e) {
-            log(`event ${ev.eventName} ${ev.args.gameId}: ${e.shortMessage ?? e.message}`);
+            log(`event ${ev.eventName} ${ev.args.gameId ?? ev.args.id}: ${e.shortMessage ?? e.message}`);
           }
         }
         from = to + 1n;

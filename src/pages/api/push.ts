@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createPublicClient, http, isAddress, isHex } from "viem";
 import { CHAIN, IS_LOCAL } from "../../config";
+import { store, type Command } from "../../lib/store";
 import { consentMessage, deviceId, isPushEndpoint, keys, MAX_DEVICES, TOPICS, type StoredDevice, type Topic } from "../../lib/pushShared";
 
 // Which devices want notifications, for the notifier on the server (tools/notify) to read. Kept in
@@ -16,27 +17,6 @@ import { consentMessage, deviceId, isPushEndpoint, keys, MAX_DEVICES, TOPICS, ty
 const SIGNATURE_WINDOW_MS = 10 * 60 * 1000;
 const MAX_PLAYERS = 100_000; // a ceiling on storage, far above any real number
 const KEY = /^[A-Za-z0-9_-]{16,200}={0,2}$/;
-
-type Command = (string | number)[];
-
-function store() {
-  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) return null;
-  return async function run(...commands: Command[]): Promise<unknown[]> {
-    const res = await fetch(`${url.replace(/\/$/, "")}/pipeline`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(commands),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) throw new Error(`store answered ${res.status}`);
-    const out = (await res.json()) as { result?: unknown; error?: string }[];
-    const failed = out.find((r) => r.error);
-    if (failed) throw new Error(`store: ${failed.error}`);
-    return out.map((r) => r.result);
-  };
-}
 
 const topicsOf = (x: unknown): Topic[] | null =>
   Array.isArray(x) && x.length <= TOPICS.length && x.every((t) => (TOPICS as readonly unknown[]).includes(t)) ? [...new Set(x as Topic[])] : null;

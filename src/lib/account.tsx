@@ -44,6 +44,8 @@ interface Identity {
 /** "moves": no message unless it fails, so a blitz game isn't buried in them. "all": no message either way. */
 type Quiet = "moves" | "all";
 
+type AfterMoney = (receipt: TransactionReceipt, sign: (message: string) => Promise<`0x${string}`>) => Promise<void>;
+
 interface AccountContext {
   /** The player's money address (their identity in games). Null until first unlock on this device. */
   address: `0x${string}` | null;
@@ -64,8 +66,11 @@ interface AccountContext {
   signOut: () => void;
   /** Prompt-free: signed by the in-memory game key. */
   sendGame: (label: string, call: Call, quiet?: Quiet) => Promise<TransactionReceipt | null>;
-  /** Re-prompts for the passkey, then signs the calls in order with the money key. */
-  sendMoney: (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>) => Promise<TransactionReceipt | null>;
+  /**
+   * Re-prompts for the passkey, then signs the calls in order with the money key. `then` can sign a plain
+   * message about the result under the same prompt; its failure never undoes what is already on-chain.
+   */
+  sendMoney: (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>, then?: AfterMoney) => Promise<TransactionReceipt | null>;
   /** Asks for the passkey and signs a plain message with the money key (no transaction, no toast). */
   signNote: (message: (address: `0x${string}`) => string) => Promise<{ address: `0x${string}`; signature: `0x${string}` }>;
   /** MON to attach to createGame/joinGame so the game key can pay for a full game of moves. */
@@ -330,7 +335,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
 
   const sendMoney = useCallback(
-    (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>) =>
+    (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>, then?: AfterMoney) =>
       track(label, async () => {
         // Every money action is confirmed with a fresh passkey ceremony; the money key never outlives it.
         const sessions = await unlockAccount();
@@ -353,6 +358,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
               throw e;
             });
             fundedGameKey ||= (call.value ?? 0n) > 0n;
+          }
+          if (receipt && then) {
+            await then(receipt, (message) => sessions.money.account.signMessage({ message })).catch((e) => toast.warn(e instanceof Error ? e.message : String(e)));
           }
           if (receipt && fundedGameKey) await settle(receipt.blockNumber);
           return receipt as TransactionReceipt;

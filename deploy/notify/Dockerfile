@@ -1,5 +1,5 @@
 # The Away Chess notifier (tools/notify/notify.mjs) as a container: sends the notifications players asked
-# for when someone sits down at their board, a cup opponent opens their game, or a cup is about to start.
+# for when someone sits down at their board, a cup opponent opens their game, or a tournament they joined is about to start.
 # See deploy/notify/README.md.
 FROM node:24-trixie-slim
 

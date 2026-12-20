@@ -5,8 +5,9 @@ contract's new events and sends a notification to the players who asked for one 
 
 - **My games**: someone sat down at your board; a cup opponent opened a game you can take; your move, in a
   game without a clock.
-- **Cups**: half an hour before each cup in `src/lib/events.ts`. Never to a player on a break they chose
-  (`selfExcludedUntil`).
+- **My tournaments**, only to the players in one: half an hour before the start time its host picked on the
+  website (the host too, to press Start), and when the host starts it. Never to a player on a break they
+  chose (`selfExcludedUntil`). A tournament without a start time has no reminder.
 
 Nothing else, and never anything promotional: players turn notifications on for their own games, and the
 first unwanted message is the one that makes them turn them off.
@@ -19,7 +20,9 @@ browser ── signs up (passkey-signed) ──> /api/push (Vercel) ──> Upst
    └────────────── push service (Google, Mozilla, Apple, Microsoft) <── encrypted push ──────┘
 ```
 
-The website stores each device's push address in Upstash; the notifier reads it and sends to it. Only the
+The website stores each device's push address in Upstash; the notifier reads it and sends to it. Start
+times are there too: the contract has none, so the host signs one and `/api/starts` checks on-chain that
+they are the host before saving it. Only the
 four browser push services are accepted, on the way in and again before sending, so a sign-up can never
 make this server call an address inside our own network.
 

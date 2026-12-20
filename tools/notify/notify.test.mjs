@@ -11,7 +11,7 @@ import ece from "http_ece";
 import * as webpush from "web-push";
 import { isPushEndpoint, keys } from "../../src/lib/pushShared.ts";
 import { STATUS } from "../risk/chain.mjs";
-import { cupOpponents, cupReminder, dueReminders, notify, seatedMessage } from "./notify.mjs";
+import { cupOpponents, cupReminder, dueReminders, notify, reminderKey, seatedMessage } from "./notify.mjs";
 
 const A = "0xAAAA000000000000000000000000000000000001";
 const B = "0xBBBB000000000000000000000000000000000002";
@@ -56,17 +56,20 @@ test("a cup game is announced to the opponents the creator hasn't played yet", (
   assert.deepEqual(cupOpponents({ tournament, gameId: 8, creator: "0x1111000000000000000000000000000000000009", stake: 10n, games }), [], "not in the cup");
 });
 
-test("cups are reminded once, in the half hour before they start, never late", () => {
-  const events = [
-    { name: "Cup", at: "2026-12-18T18:00:00Z", hours: 3 },
-    { name: "Launch", at: "2026-12-18T18:00:00Z", hours: 24, launch: true },
-  ];
-  const at = (iso) => Date.parse(iso);
-  assert.deepEqual(dueReminders(at("2026-12-18T17:29:00Z"), [], events), []);
-  assert.deepEqual(dueReminders(at("2026-12-18T17:31:00Z"), [], events).map((e) => e.name), ["Cup"]);
-  assert.deepEqual(dueReminders(at("2026-12-18T17:31:00Z"), ["Cup"], events), []);
-  assert.deepEqual(dueReminders(at("2026-12-18T18:00:01Z"), [], events), [], "started already: too late");
-  assert.equal(cupReminder({ name: "Cup", tournament: 4 }).url, "/tournaments?t=4");
+test("a tournament is reminded about once per start time, in the half hour before, never late", () => {
+  const start = Date.parse("2026-12-27T18:00:00Z") / 1000;
+  const starts = [{ id: "4", startsAt: start }];
+  const due = (minutes, reminded = [], list = starts) => dueReminders(start + minutes * 60, reminded, list).map((s) => s.id);
+  assert.deepEqual(due(-31), []);
+  assert.deepEqual(due(-29), ["4"]);
+  assert.deepEqual(due(-29, [reminderKey(starts[0])]), [], "already reminded");
+  assert.deepEqual(due(1), [], "its time has passed: too late");
+  const moved = [{ id: "4", startsAt: start + 3600 }];
+  assert.deepEqual(due(35, [reminderKey(starts[0])], moved), ["4"], "the host moved it: reminded about the new time");
+  assert.equal(cupReminder({ id: "4", name: "Cup", seconds: 1795 }).title, "Cup starts in 30 minutes");
+  assert.equal(cupReminder({ id: "4", name: "Cup", seconds: 20 }).title, "Cup starts in 1 minute");
+  assert.equal(cupReminder({ id: "4", name: "Cup", seconds: 20 }).url, "/tournaments?t=4");
+  assert.match(cupReminder({ id: "4", name: "Cup", seconds: 20, host: true }).body, /press Start/);
 });
 
 test("messages say who and link to the game", () => {

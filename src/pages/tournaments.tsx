@@ -2,12 +2,13 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { useReadContract } from "wagmi";
-import { parseEventLogs, parseUnits } from "viem";
+import { parseEventLogs, parseUnits, type TransactionReceipt } from "viem";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { AccountBar } from "../components/AccountBar";
 import { Icon } from "../components/Icon";
 import { NextUp } from "../components/NextUp";
+import { NotifyMe } from "../components/Notifications";
 import { Seo } from "../components/Seo";
 import { UsernameGate } from "../components/SignUp";
 import { Welcome } from "../components/Welcome";
@@ -21,6 +22,8 @@ import { formatBps, formatToken, sameAddress } from "../lib/format";
 import { useNames } from "../lib/names";
 import { shareLink } from "../lib/share";
 import { withApproval } from "../lib/stake";
+import { fromInput, startLabel, toInput, useSetStart, useStartTimes } from "../lib/starts";
+import { countdown, MAX_AHEAD_SECONDS } from "../lib/startTime";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { tournamentsContract, useFixtures, usePrize, useTournament, useTournamentFee, useTournamentList, type Fixture, type ListedTournament, type Tournament } from "../lib/tournaments";
 
@@ -37,6 +40,15 @@ const LENGTHS = [
 ];
 const points = (p: number) => (p % 2 === 0 ? String(p / 2) : `${Math.floor(p / 2) || ""}½`);
 
+const idOf = (receipt: TransactionReceipt) => parseEventLogs({ abi: tournamentsAbi, logs: receipt.logs, eventName: "Created" })[0]?.args.id ?? null;
+/** Why a typed start time can't be used, if it can't. Empty is fine: the host starts it when they like. */
+function startProblem(value: string) {
+  const at = fromInput(value);
+  if (at === null) return value ? "Pick a date and a time." : null;
+  const ahead = at - Date.now() / 1000;
+  return ahead <= 0 ? "That time has passed." : ahead > MAX_AHEAD_SECONDS ? "Pick a time in the next 90 days." : null;
+}
+
 function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
   const { address, returning, busy, sendMoney } = useDegenAccount();
   const [name, setName] = useState("");
@@ -45,8 +57,10 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
   const [fee, setFee] = useState("0");
   const [split, setSplit] = useState(0);
   const [length, setLength] = useState(LENGTHS[1]);
+  const [starts, setStarts] = useState("");
+  const setStart = useSetStart();
   const houseCut = useTournamentFee();
-  const ready = (address !== null || returning) && name.trim().length >= 3;
+  const ready = (address !== null || returning) && name.trim().length >= 3 && !startProblem(starts);
   const pot = fee !== "0";
 
   async function create() {
@@ -57,10 +71,15 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
       args: [name.trim(), parseUnits(stake, TOKEN_DECIMALS), control.base, control.increment, entry, pot ? split : 0, pot ? length.seconds : 0] as const,
     };
     const receipt = await sendMoney(pot ? `Create "${name.trim()}" and pay ${fee} ${TOKEN_SYMBOL}` : `Create "${name.trim()}"`, async (id) =>
-      withApproval(id.address, entry, call, TOURNAMENTS_ADDRESS)
+      withApproval(id.address, entry, call, TOURNAMENTS_ADDRESS),
+      // The start time, signed under the same passkey prompt. If it can't be saved the tournament still exists.
+      async (done, sign) => {
+        const startsAt = fromInput(starts);
+        if (startsAt !== null) await setStart(idOf(done)!, startsAt, sign);
+      }
     );
-    const created = receipt && parseEventLogs({ abi: tournamentsAbi, logs: receipt.logs, eventName: "Created" })[0];
-    if (created) onCreated(created.args.id);
+    const id = receipt && idOf(receipt);
+    if (id !== null) onCreated(id);
   }
 
   return (
@@ -95,6 +114,14 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
           </button>
         ))}
       </div>
+
+      <label htmlFor="t-starts" className="field-label block">
+        Starts <span className="soft font-normal">your time, optional</span>
+      </label>
+      <StartInput id="t-starts" value={starts} onChange={setStarts} />
+      <p className="mb-4 mt-1 text-xs" style={{ color: startProblem(starts) ? "var(--alert)" : "var(--bone-soft)" }}>
+        {startProblem(starts) ?? "Everyone who joins can get a reminder 30 minutes before. You still press Start yourself."}
+      </p>
 
       <p id="t-fee" className="field-label">
         Prize pot <span className="soft font-normal">entry fee each player pays in{houseCut ? `; ${formatBps(houseCut)} of the pot goes to Away Chess` : ""}</span>
@@ -143,6 +170,95 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
   );
 }
 
+function StartInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <input
+      id={id}
+      type="datetime-local"
+      value={value}
+      min={toInput(new Date())}
+      onChange={(e) => onChange(e.target.value)}
+      className="min-h-[44px] w-full appearance-none px-3"
+      suppressHydrationWarning
+    />
+  );
+}
+
+/** When it starts, the reminder for those in it, and the host's way to set or move the time. */
+function StartTime({ t, iAmIn, isHost }: { t: Tournament; iAmIn: boolean; isHost: boolean }) {
+  const { busy, signNote } = useDegenAccount();
+  const now = useNow();
+  const startsAt = useStartTimes()(t.id);
+  const setStart = useSetStart();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const problem = draft === null ? null : startProblem(draft);
+
+  async function save() {
+    const at = fromInput(draft ?? "");
+    if (at === null || problem) return;
+    setSaving(true);
+    try {
+      await setStart(t.id, at, async (message) => (await signNote(() => message)).signature);
+      setDraft(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 flex max-w-sm flex-col items-start gap-2">
+      {startsAt !== undefined && (
+        <p>
+          <span className="font-bold">Starts {startLabel(startsAt)}</span>{" "}
+          <span className="soft">{startsAt > now ? `your time, in ${countdown(startsAt - now)}` : "your time. Waiting for the host to press Start."}</span>
+        </p>
+      )}
+      {isHost && draft === null && (
+        <button className="link min-h-[44px] text-sm" onClick={() => setDraft(startsAt ? toInput(new Date(startsAt * 1000)) : "")}>
+          {startsAt === undefined ? "Set a start time" : "Change the start time"}
+        </button>
+      )}
+      {draft !== null && (
+        <form
+          className="w-full"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <label htmlFor="t-move" className="field-label block">
+            Starts <span className="soft font-normal">your time</span>
+          </label>
+          <StartInput id="t-move" value={draft} onChange={setDraft} />
+          {problem && (
+            <p className="mt-1 text-xs" style={{ color: "var(--alert)" }}>
+              {problem}
+            </p>
+          )}
+          <div className="mt-2 flex gap-2">
+            <button type="submit" className="act act--sm act--bone min-h-[44px]" disabled={saving || busy !== null || !draft || !!problem}>
+              {saving ? "Saving..." : "Save with passkey"}
+            </button>
+            <button type="button" className="ghost" onClick={() => setDraft(null)}>
+              Never mind
+            </button>
+          </div>
+        </form>
+      )}
+      {iAmIn && draft === null && (!isHost || startsAt !== undefined) && (
+        <NotifyMe
+          topic="cups"
+          ask={startsAt === undefined ? "Notify me when it starts" : "Remind me before it starts"}
+          on={isHost ? "we'll remind you 30 minutes before." : startsAt === undefined ? "we'll tell you when it starts." : "we'll tell you 30 minutes before, and when it starts."}
+        />
+      )}
+    </div>
+  );
+}
+
 const TABS = [
   { id: "open", name: "Open", empty: "No tournament is taking entries right now. Start one: it takes a name and a tap." },
   { id: "running", name: "Running", empty: "No tournament is being played right now." },
@@ -151,6 +267,7 @@ const TABS = [
 const day = (seconds: bigint) => new Date(Number(seconds) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 function List({ onOpen }: { onOpen: (id: bigint) => void }) {
+  const startOf = useStartTimes();
   const { list, loading } = useTournamentList();
   const { label } = useNames(list.flatMap((x) => [x.t.host, ...x.winners]));
   const [picked, setPicked] = useState<(typeof TABS)[number]["id"] | null>(null);
@@ -176,6 +293,7 @@ function List({ onOpen }: { onOpen: (id: bigint) => void }) {
             "free to enter"
           )}{" "}
           · hosted by {label(x.t.host)}
+          {startOf(x.t.id) !== undefined && ` · starts ${startLabel(startOf(x.t.id)!)}`}
         </>
       );
     if (x.state === "running")
@@ -361,6 +479,8 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
           Finished. {champions.length > 1 ? `${champions.slice(0, -1).join(", ")} and ${champions[champions.length - 1]} shared first place.` : `${champions[0]} won.`}
         </p>
       )}
+
+      {!t.started && prize?.cancelled === false && <StartTime t={t} iAmIn={iAmIn} isHost={isHost} />}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         {!t.started && !iAmIn && !prize?.cancelled && (

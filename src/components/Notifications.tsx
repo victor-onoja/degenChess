@@ -3,7 +3,7 @@ import { usePush, useInstall } from "../lib/push";
 
 const CHOICES: { topic: Topic; label: string; line: string }[] = [
   { topic: "games", label: "My games", line: "Someone sits down at your board, a cup opponent opens your game, or it's your move in a game without a clock." },
-  { topic: "cups", label: "Cups", line: "Half an hour before each cup starts." },
+  { topic: "cups", label: "My tournaments", line: "Half an hour before one you joined starts, and when the host starts it." },
 ];
 
 const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, open it from there and tap I have a passkey to sign in.";
@@ -25,7 +25,7 @@ export function NotificationsSection() {
     <section>
       {push.support === "ok" && (
         <>
-          <p className="soft text-sm">Only about your own games and the cups you choose. We never send promotions.</p>
+          <p className="soft text-sm">Only about your own games and the tournaments you join. We never send promotions.</p>
           <div className="mt-3 flex flex-col gap-2">
             {CHOICES.map((c) => (
               <button
@@ -57,17 +57,16 @@ export function NotificationsSection() {
   );
 }
 
-/** On the waiting screen: one tap to be told when someone sits down. */
-export function NotifyWhenSeated() {
+/** One tap to be told about one thing, where it matters: on the waiting screen, or in a tournament you joined. */
+export function NotifyMe({ topic, ask, on }: { topic: Topic; ask: string; on: string }) {
   const push = usePush();
   if (push.support === "home-screen") return <p className="soft text-xs">{HOME_SCREEN}</p>;
-  if (push.support !== "ok" || push.topics?.includes("games")) {
-    return push.topics?.includes("games") ? <p className="soft text-xs">Notifications are on: we&apos;ll tell you when someone sits down.</p> : null;
-  }
+  if (push.topics?.includes(topic)) return <p className="soft text-xs">Notifications are on: {on}</p>;
+  if (push.support !== "ok") return null;
   return (
     <>
-      <button className="act act--bone w-full" disabled={push.busy} onClick={() => void (push.topics ? push.choose([...push.topics, "games"]) : push.enable(["games"]))}>
-        {push.busy ? "Turning on..." : "Notify me when someone sits down"}
+      <button className="act act--bone w-full" disabled={push.busy} onClick={() => void (push.topics ? push.choose([...push.topics, topic]) : push.enable([topic]))}>
+        {push.busy ? "Turning on..." : ask}
       </button>
       <Confirm push={push} />
     </>

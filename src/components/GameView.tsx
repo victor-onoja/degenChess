@@ -33,7 +33,7 @@ import { Rated } from "./Rated";
 import { useWatchers } from "../lib/watchers";
 import { FeedbackLink } from "./Feedback";
 import { GameReview } from "./GameReview";
-import { NotifyWhenSeated } from "./Notifications";
+import { NotifyMe } from "./Notifications";
 import { ShareButton } from "./ShareButton";
 import { MoveList } from "./MoveList";
 import { BOARD_PIECES } from "./boardPieces";
@@ -944,7 +944,7 @@ export function GameView({
                   ? `Looking for an opponent at ${stakeText}, ${describeClock(clockBase, clockIncrement).toLowerCase()}. Keep this page open: you'll hear a sound when someone sits down.`
                   : "Waiting for an opponent. Send them the link: they can sit down in one tap."}
               </p>
-              <NotifyWhenSeated />
+              <NotifyMe topic="games" ask="Notify me when someone sits down" on="we'll tell you when someone sits down." />
               {older && (
                 <button className="act" disabled={pending !== null} onClick={() => void switchSeat(older.id)}>
                   {pending ?? `${label(older.white)} is waiting for the same game. Join them`}

@@ -1,6 +1,7 @@
 // Notifications, end to end on a LOCAL hardhat chain: a player switches them on from the waiting screen
 // (browser permission, then their passkey), the notifier sees someone sit down and sends an encrypted push,
-// the service worker shows it, and the wallet's toggles change and remove the sign-up. The store
+// the service worker shows it, and the wallet's toggles change and remove the sign-up. Then a tournament
+// whose host picks a start time: its players are reminded, and told when it starts. The store
 // (Upstash) and the push service are stand-ins run by this script, so the app must be started with:
 //
 //   KV_REST_API_URL=http://127.0.0.1:8790 KV_REST_API_TOKEN=e2e PUSH_TEST_HOST=127.0.0.1:8791 \
@@ -19,6 +20,7 @@ import { chromium } from "playwright";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import * as webpush from "web-push";
 import { consentMessage, deviceId } from "../../src/lib/pushShared.ts";
+import { startMessage, startsKey } from "../../src/lib/startTime.ts";
 
 const APP = process.env.APP_URL ?? "http://localhost:3000";
 const KV_PORT = 8790;
@@ -105,7 +107,8 @@ await new Promise((r) => pushService.listen(8791, "127.0.0.1", r));
 const deviceKey = createECDH("prime256v1");
 deviceKey.generateKeys();
 const authSecret = randomBytes(16);
-const subscription = { endpoint: `https://${PUSH_HOST}/push/device-1`, keys: { p256dh: deviceKey.getPublicKey().toString("base64url"), auth: authSecret.toString("base64url") } };
+const subscriptionOf = (n) => ({ endpoint: `https://${PUSH_HOST}/push/device-${n}`, keys: { p256dh: deviceKey.getPublicKey().toString("base64url"), auth: authSecret.toString("base64url") } });
+const subscription = subscriptionOf(1);
 const read = (p) => JSON.parse(ece.decrypt(p.body, { version: "aes128gcm", privateKey: deviceKey, authSecret }).toString());
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -121,7 +124,7 @@ async function player(n, { push = false } = {}) {
       const make = () => ({ endpoint: sub.endpoint, toJSON: () => sub, unsubscribe: async () => ((current = null), true) });
       PushManager.prototype.getSubscription = async () => current;
       PushManager.prototype.subscribe = async () => (current = make());
-    }, subscription);
+    }, subscriptionOf(n));
   }
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
@@ -159,7 +162,7 @@ try {
 
   step("A player waiting for an opponent switches notifications on");
   const a = await player(1, { push: true });
-  const b = await player(2);
+  const b = await player(2, { push: true });
   for (const p of [a, b]) await p.page.getByRole("button", { name: /^5 \+ 3/ }).first().click();
   await a.page.getByRole("button", { name: "Find an opponent", exact: true }).click();
   await a.page.waitForURL(/game=\d+/, { timeout: 60000 });
@@ -186,6 +189,7 @@ try {
     PUSH_TEST_HOST: PUSH_HOST,
     NODE_TLS_REJECT_UNAUTHORIZED: "0", // the stand-in push service's certificate (this child process only)
     NOTIFY_INTERVAL_SECONDS: "1",
+    NOTIFY_STARTS_SECONDS: "1",
     STATE_FILE: join(dir, "notify-state.json"),
   };
   notifier = spawn(process.execPath, ["--no-warnings", "tools/notify/notify.mjs"], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -222,14 +226,72 @@ try {
   await a.page.getByRole("dialog").getByRole("button", { name: "Notifications", exact: true }).click();
   const games = a.page.getByRole("button", { name: /^My games: on/ });
   await games.waitFor({ timeout: 30000 });
-  await a.page.getByRole("button", { name: /^Cups: off/ }).click();
-  await a.page.getByRole("button", { name: /^Cups: on/ }).waitFor({ timeout: 30000 });
-  check(JSON.parse([...devicesOf(a.address).values()][0]).topics.sort().join() === "cups,games", "cups added");
+  await a.page.getByRole("button", { name: /^My tournaments: off/ }).click();
+  await a.page.getByRole("button", { name: /^My tournaments: on/ }).waitFor({ timeout: 30000 });
+  check(JSON.parse([...devicesOf(a.address).values()][0]).topics.sort().join() === "cups,games", "tournaments added");
   await games.click();
   await a.page.getByRole("button", { name: /^My games: off/ }).waitFor({ timeout: 30000 });
-  await a.page.getByRole("button", { name: /^Cups: on/ }).click();
-  await a.page.getByRole("button", { name: /^Cups: off/ }).waitFor({ timeout: 30000 });
+  await a.page.getByRole("button", { name: /^My tournaments: on/ }).click();
+  await a.page.getByRole("button", { name: /^My tournaments: off/ }).waitFor({ timeout: 30000 });
   check(devicesOf(a.address).size === 0 && !(db.get("31337:push:all")?.has(a.address.toLowerCase())), "both off: the device is forgotten");
+
+  step("A tournament with a start time: the host picks it, and its players are reminded");
+  const c = await player(3);
+  const go = (p, path) => p.page.evaluate((to) => window.next.router.push(to), path);
+  const inMinutes = (n) => {
+    const at = new Date(Date.now() + n * 60_000);
+    return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  };
+  const told = (n, from = 0) => pushes.slice(from).filter((p) => p.path === `/push/device-${n}`).map(read);
+  const cup = `Cup ${Date.now().toString(36).slice(-6)}`;
+  await go(a, "/tournaments");
+  await a.page.getByLabel("Tournament name").fill(cup);
+  await a.page.getByLabel(/^Starts/).fill(inMinutes(-5));
+  await a.page.getByText("That time has passed.").waitFor();
+  check(await a.page.getByRole("button", { name: "Create tournament", exact: true }).isDisabled(), "a start time in the past is refused");
+  await a.page.getByLabel(/^Starts/).fill(inMinutes(120));
+  await a.page.getByRole("button", { name: "Create tournament", exact: true }).click();
+  await a.page.waitForURL(/tournaments\?t=\d+/, { timeout: 60000 });
+  const t = a.page.url().match(/t=(\d+)/)[1];
+  await a.page.getByText(/your time, in 1h 5\dm/).waitFor({ timeout: 30000 });
+  const startOf = () => Number(db.get(startsKey(31337, process.env.NEXT_PUBLIC_TOURNAMENTS_ADDRESS))?.get(t) ?? 0);
+  check(Math.abs(startOf() - Date.now() / 1000 - 7200) < 120, "the start time is saved with the tournament, under the same passkey prompt");
+
+  const starts = (body) => fetch(`${APP}/api/starts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.status);
+  const soon = Math.floor(Date.now() / 1000) + 600;
+  const forged = { tournament: t, startsAt: soon, issuedAt, signature: await stranger.signMessage({ message: startMessage(t, soon, issuedAt) }) };
+  check((await starts(forged)) === 401, "someone who isn't the host can't move it");
+  check((await starts({ ...forged, tournament: "999999" })) === 404, "nor set one for a tournament that doesn't exist");
+  check((await starts({ ...forged, startsAt: soon - 7200 })) === 400, "a time in the past is refused by the server too");
+
+  await go(c, "/");
+  await c.page.getByRole("region", { name: "Next tournament" }).getByText(cup).waitFor({ timeout: 90000 });
+  check(true, "the home page counts down to it");
+  await go(b, `/tournaments?t=${t}`);
+  await b.page.getByRole("button", { name: /^Join/ }).click();
+  await b.page.getByRole("button", { name: "Remind me before it starts" }).click({ timeout: 60000 });
+  await b.page.getByText("Notifications are on: we'll tell you 30 minutes before, and when it starts.").waitFor({ timeout: 60000 });
+  await a.page.getByRole("button", { name: "Remind me before it starts" }).click();
+  await a.page.getByText("Notifications are on: we'll remind you 30 minutes before.").waitFor({ timeout: 60000 });
+  check([a, b].every((p) => JSON.parse([...devicesOf(p.address).values()][0]).topics.join() === "cups"), "host and player asked for the reminder, and nothing else");
+
+  const before = pushes.length;
+  await a.page.getByRole("button", { name: "Change the start time" }).click();
+  await a.page.getByLabel(/^Starts/).fill(inMinutes(20));
+  await a.page.getByRole("button", { name: "Save with passkey" }).click();
+  await until(() => told(1, before).length && told(2, before).length, "both reminders");
+  const [toHost, toPlayer] = [told(1, before)[0], told(2, before)[0]];
+  check(new RegExp(`^${cup} starts in (19|20) minutes$`).test(toPlayer.title) && toPlayer.url === `/tournaments?t=${t}`, `moving it to 20 minutes from now reminds the player ("${toPlayer.title}")`);
+  check(/press Start/.test(toHost.body), `and the host, to press Start ("${toHost.body}")`);
+
+  await a.page.getByRole("button", { name: "Start: close entries" }).click();
+  await until(() => told(2, before).length > 1, "the push that it started");
+  check(told(2, before)[1].title === `${cup} has started`, "the player is told when the host starts it");
+  check(told(1, before).length === 1 && told(2, before).length === 2, "one reminder each, and the host isn't told about their own button");
+  await a.page.getByText("0 of 1 games played").waitFor({ timeout: 60000 });
+  check((await a.page.getByText(/Change the start time|your time/).count()) === 0, "once started, the start time is gone from the page");
+  const late = { tournament: t, startsAt: soon, issuedAt, signature: forged.signature };
+  check((await starts(late)) === 401 && startOf() > 0, "and a stranger still can't change it");
 
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   console.log("NOTIFICATIONS OK");
