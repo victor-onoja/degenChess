@@ -111,7 +111,7 @@ const read = (p) => JSON.parse(ece.decrypt(p.body, { version: "aes128gcm", priva
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 async function player(n, { push = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem("degenchess.view", "2d"));
+  await ctx.addInitScript(() => (localStorage.setItem("degenchess.view", "2d"), localStorage.setItem("awaychess.welcome", "done")));
   if (push) {
     await ctx.grantPermissions(["notifications"], { origin: APP });
     // Headless Chrome has no push service of its own: hand out the stand-in's subscription instead.
@@ -131,6 +131,8 @@ async function player(n, { push = false } = {}) {
   });
   page.on("pageerror", (e) => errors.push(`P${n}: ${e.message.slice(0, 300)}`));
   await page.goto(APP);
+  await page.getByLabel("Username").fill(`n${n}_${Date.now().toString(36).slice(-6)}`);
+  await page.getByText("Available").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Play now", exact: true }).first().click();
   await page.getByText("You're in.").waitFor({ timeout: 60000 });
   const address = await page.evaluate(() => localStorage.getItem("degenchess.address"));
@@ -217,6 +219,7 @@ try {
   step("The wallet's toggles change what the device is told about, and turn it off");
   await a.page.evaluate(() => window.next.router.push("/")); // keeps the tab unlocked
   await a.page.getByTitle("Add funds or send").click();
+  await a.page.getByRole("dialog").getByRole("button", { name: "Notifications", exact: true }).click();
   const games = a.page.getByRole("button", { name: /^My games: on/ });
   await games.waitFor({ timeout: 30000 });
   await a.page.getByRole("button", { name: /^Cups: off/ }).click();

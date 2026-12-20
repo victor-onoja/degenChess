@@ -2,13 +2,11 @@ import type { NextPage } from "next";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useState } from "react";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { CONTRACT_ADDRESS, DISCORD_URL, EXPLORER_URL, IS_MAINNET, MAINNET_LIVE, MAINNET_URL, REFEREE_KIND, TESTNET_URL } from "../config";
 import { useDegenAccount } from "../lib/account";
-import { cleanName, NAME_HINT, NAME_RULE, useNames, useNameStatus } from "../lib/names";
-import { NameEditor } from "../components/NameEditor";
+import { useNames } from "../lib/names";
 import { AccountBar } from "../components/AccountBar";
 import { GameView } from "../components/GameView";
 import { Seo } from "../components/Seo";
@@ -17,7 +15,8 @@ import { Yard } from "../components/Yard";
 import { FeedbackLink } from "../components/Feedback";
 import { Leaderboard } from "../components/Leaderboard";
 import { NextUp } from "../components/NextUp";
-import { TournamentTeaser } from "../components/TournamentTeaser";
+import { SignUpForm, UsernameGate } from "../components/SignUp";
+import { Welcome } from "../components/Welcome";
 
 const AttractArena = dynamic(() => import("../components/arena/AttractArena"), { ssr: false });
 
@@ -75,13 +74,10 @@ function FreshStart() {
 
 const Home: NextPage = () => {
   const router = useRouter();
-  const { address, unlocked, returning, busy, onboarding, signUp, unlock, signOut } = useDegenAccount();
+  const { address, unlocked, returning, busy, onboarding, signOut } = useDegenAccount();
   const { nameOf } = useNames([address]);
   const lockedName = nameOf(address);
   const hasAccount = address !== null || returning;
-  const [name, setName] = useState("");
-  const nameStatus = useNameStatus(name, null);
-  const nameBlocked = name !== "" && nameStatus !== "available";
 
   // The game being viewed lives in the URL (?game=3) so it can be shared with an opponent.
   const gameParam = typeof router.query.game === "string" ? router.query.game : null;
@@ -112,13 +108,13 @@ const Home: NextPage = () => {
         <AttractArena />
         <div className="stage__ground" />
 
-        <header className="absolute inset-x-0 top-0 z-10 mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-5 py-4 sm:px-10 sm:py-6">
+        <header className="page-head absolute inset-x-0 top-0 z-10 mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-5 sm:px-10">
           {/* The name gives way to the account only once there is one to show (an unlocked account on a phone). */}
           <Wordmark compact={unlocked} />
           {hasAccount ? (
             <AccountBar />
           ) : (
-            <a href="#yard" className="link text-sm">
+            <a href="#yard" className="link inline-flex min-h-[44px] items-center text-sm">
               See who is playing
             </a>
           )}
@@ -142,50 +138,9 @@ const Home: NextPage = () => {
                 <p className="lead mt-4">
                   Chess where each piece carries a share of your stake. Take one, and its share is yours.
                 </p>
-                <form
-                  className="entry mt-6"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void signUp(NAME_RULE.test(name) ? name : undefined);
-                  }}
-                >
-                  <input
-                    value={name}
-                    onChange={(e) => setName(cleanName(e.target.value))}
-                    placeholder="pick a username"
-                    aria-label="Username"
-                    maxLength={16}
-                    autoComplete="off"
-                  />
-                  <button type="submit" className="act" disabled={busy !== null || nameBlocked}>
-                    {busy ?? "Play now"}
-                  </button>
-                </form>
-                {name !== "" && (
-                  <p
-                    className="mt-2 text-sm"
-                    style={{ color: nameStatus === "taken" ? "var(--alert)" : nameStatus === "available" ? "var(--gold)" : "var(--bone-soft)" }}
-                  >
-                    {NAME_HINT[nameStatus]}.
-                  </p>
-                )}
-                <p className="soft mt-3 text-sm">
-                  One tap with Face ID or a fingerprint. Opponents see your username, never your address.{" "}
-                  <button className="link" disabled={busy !== null} onClick={() => void unlock()}>
-                    I have a passkey
-                  </button>
-                </p>
-                <p className="soft mt-2 text-xs">
-                  By playing you confirm you&apos;re 18 or older and agree to the{" "}
-                  <Link className="link" href="/terms">
-                    terms
-                  </Link>{" "}
-                  and{" "}
-                  <Link className="link" href="/privacy">
-                    privacy notice
-                  </Link>
-                  .
-                </p>
+                <div className="mt-6">
+                  <SignUpForm />
+                </div>
                 <FreshStart />
                 <NextUp className="mt-5" />
               </>
@@ -204,14 +159,7 @@ const Home: NextPage = () => {
               no extension.
             </p>
           )}
-          {/* Signed in without a username: picking one is the next step, before anyone sees an address. */}
-          {address && unlocked && !lockedName && (
-            <div className="mt-6 max-w-md">
-              <p className="mb-2 font-bold">Choose a username. Opponents and spectators see it instead of your address.</p>
-              <NameEditor />
-            </div>
-          )}
-          <div className={onboarding || (address && unlocked && !lockedName) ? "mt-9" : ""}>
+          <div className={onboarding ? "mt-9" : ""}>
             {CONTRACT_ADDRESS ? (
               <Yard onOpenGame={openGame} />
             ) : (
@@ -220,26 +168,14 @@ const Home: NextPage = () => {
           </div>
         </section>
 
-        {/* Who is winning, and where to play a whole league: each a short list and a way in. */}
-        <section className="grid gap-x-16 gap-y-14 pt-24 lg:grid-cols-2">
-          <div>
-            <div className="mb-5 flex items-baseline justify-between gap-4">
-              <h2 className="heading">Leaderboard</h2>
-              <Link className="link text-sm" href="/leaderboard">
-                Full table
-              </Link>
-            </div>
-            <Leaderboard limit={5} />
+        <section className="max-w-3xl pt-24">
+          <div className="mb-5 flex items-baseline justify-between gap-4">
+            <h2 className="heading">Leaderboard</h2>
+            <Link className="link text-sm" href="/leaderboard">
+              Full table
+            </Link>
           </div>
-          <div>
-            <div className="mb-5 flex items-baseline justify-between gap-4">
-              <h2 className="heading">Tournaments</h2>
-              <Link className="link text-sm" href="/tournaments">
-                Start or join one
-              </Link>
-            </div>
-            <TournamentTeaser />
-          </div>
+          <Leaderboard limit={5} />
         </section>
 
         <section className="pt-24">
@@ -323,6 +259,8 @@ const Home: NextPage = () => {
           </nav>
         </footer>
       </main>
+      <UsernameGate />
+      <Welcome />
       <ToastContainer position="bottom-right" theme="dark" />
     </div>
   );

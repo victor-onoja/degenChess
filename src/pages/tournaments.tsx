@@ -9,6 +9,8 @@ import { AccountBar } from "../components/AccountBar";
 import { Icon } from "../components/Icon";
 import { NextUp } from "../components/NextUp";
 import { Seo } from "../components/Seo";
+import { UsernameGate } from "../components/SignUp";
+import { Welcome } from "../components/Welcome";
 import { Wordmark } from "../components/Wordmark";
 import { TOKEN_DECIMALS, TOKEN_SYMBOL, TOURNAMENTS_ADDRESS } from "../config";
 import { degenChessAbi, tournamentsAbi } from "../contracts/abi";
@@ -39,7 +41,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
   const { address, returning, busy, sendMoney } = useDegenAccount();
   const [name, setName] = useState("");
   const [stake, setStake] = useState("1");
-  const [control, setControl] = useState<(typeof TIME_CONTROLS)[number]>(TIME_CONTROLS[1]);
+  const [control, setControl] = useState<(typeof TIME_CONTROLS)[number]>(TIME_CONTROLS[2]); // 10 + 5
   const [fee, setFee] = useState("0");
   const [split, setSplit] = useState(0);
   const [length, setLength] = useState(LENGTHS[1]);
@@ -55,7 +57,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
       args: [name.trim(), parseUnits(stake, TOKEN_DECIMALS), control.base, control.increment, entry, pot ? split : 0, pot ? length.seconds : 0] as const,
     };
     const receipt = await sendMoney(pot ? `Create "${name.trim()}" and pay ${fee} ${TOKEN_SYMBOL}` : `Create "${name.trim()}"`, async (id) =>
-      pot ? withApproval(id.address, entry, call, TOURNAMENTS_ADDRESS) : [call]
+      withApproval(id.address, entry, call, TOURNAMENTS_ADDRESS)
     );
     const created = receipt && parseEventLogs({ abi: tournamentsAbi, logs: receipt.logs, eventName: "Created" })[0];
     if (created) onCreated(created.args.id);
@@ -78,7 +80,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
       <div className="rank mb-4" role="group" aria-labelledby="t-stake">
         {STAKES.map((s) => (
           <button key={s} className="rank__square" aria-pressed={stake === s} onClick={() => setStake(s)}>
-            {s}
+            ${s}
           </button>
         ))}
       </div>
@@ -100,7 +102,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
       <div className="rank mb-4" role="group" aria-labelledby="t-fee">
         {FEES.map((f) => (
           <button key={f} className="rank__square" aria-pressed={fee === f} onClick={() => setFee(f)}>
-            {f === "0" ? "None" : f}
+            {f === "0" ? "None" : `$${f}`}
           </button>
         ))}
       </div>
@@ -368,7 +370,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
             onClick={() =>
               sendMoney(fee > 0n ? `Join "${t.name}" for ${formatToken(fee)} ${TOKEN_SYMBOL}` : `Join "${t.name}"`, async (id) => {
                 const call = { ...tournamentsContract, functionName: "join" as const, args: [t.id] as const };
-                return fee > 0n ? withApproval(id.address, fee, call, TOURNAMENTS_ADDRESS) : [call];
+                return withApproval(id.address, fee, call, TOURNAMENTS_ADDRESS);
               })
             }
           >
@@ -502,7 +504,7 @@ export default function Tournaments() {
   return (
     <div className="mx-auto max-w-[1240px] px-5 pb-24 sm:px-10">
       <Seo title={tournament ? tournament.name : "Tournaments"} />
-      <header className="flex items-center justify-between gap-4 py-4 sm:py-6">
+      <header className="page-head flex items-center justify-between gap-4">
         <Link href="/" aria-label="Away Chess home">
           <Wordmark compact />
         </Link>
@@ -529,6 +531,8 @@ export default function Tournaments() {
           {tournament ? <Detail t={tournament} onOpenGame={openGame} /> : <p className="soft">{loading ? "Loading the tournament..." : "That tournament does not exist."}</p>}
         </main>
       )}
+      <UsernameGate />
+      <Welcome />
       <ToastContainer position="bottom-right" theme="dark" />
     </div>
   );

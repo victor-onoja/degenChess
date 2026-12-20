@@ -19,6 +19,7 @@ const check = (cond, what) => {
 
 async function player(n, phone) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 900 } });
+  await ctx.addInitScript(() => localStorage.setItem("awaychess.welcome", "done"));
   if (!phone) await ctx.addInitScript(() => localStorage.setItem("degenchess.view", "2d"));
   const page = await ctx.newPage();
   await page.clock.install();
@@ -29,6 +30,8 @@ async function player(n, phone) {
   });
   page.on("pageerror", (e) => errors.push(`P${n}: ${e.message.slice(0, 300)}`));
   await page.goto(APP);
+  await page.getByLabel("Username").fill(`m${n}_${Date.now().toString(36).slice(-6)}`);
+  await page.getByText("Available").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Play now", exact: true }).first().click();
   await page.getByText("You're in.").waitFor({ timeout: 60000 });
   return { page, n, phone };

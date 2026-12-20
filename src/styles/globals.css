@@ -294,6 +294,76 @@ textarea::placeholder {
     cursor: not-allowed;
   }
 
+  /* ---------------------------------------------------------------- dialogs */
+
+  .sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    background: rgba(3, 2, 8, 0.72);
+  }
+  .sheet__panel {
+    width: 100%;
+    max-width: 28rem;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  }
+  /* The way on stays in reach however long the step above it is. */
+  .sheet__foot {
+    position: sticky;
+    bottom: calc((env(safe-area-inset-bottom, 0px) + 20px) * -1);
+    display: flex;
+    gap: 8px;
+    margin: 24px -20px 0;
+    padding: 12px 20px;
+    background: var(--field-deep);
+  }
+  @media (min-width: 640px) {
+    .sheet {
+      align-items: center;
+      padding-bottom: 12px;
+    }
+    .sheet__panel {
+      padding: 24px;
+    }
+  }
+
+  /* One line of a menu: a title that opens its own page. */
+  .menu-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: var(--module);
+    text-align: left;
+    font-weight: 700;
+  }
+  .menu-row:hover {
+    color: var(--gold-hot);
+  }
+
+  /* Progress as squares of a rank, filled as you go. */
+  .steps {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .steps > span {
+    height: 6px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .steps > span[data-done="true"] {
+    background: var(--sq-light);
+  }
+
   .panel-title {
     font-weight: 800;
     font-size: 1.15rem;
@@ -330,6 +400,31 @@ textarea::placeholder {
 
   .on-move {
     box-shadow: inset 0 -3px 0 var(--gold);
+  }
+}
+
+/* ---------------------------------------------------------------- clear of the notch and the home bar */
+
+/* The page runs under the status bar (viewport-fit=cover), so whatever sits at an edge makes its own room. Outside the layers: these win over padding utilities. */
+.page-head {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
+  padding-bottom: 16px;
+}
+.hud-top {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+.hud-bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+.hud-corner {
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+
+/* On a phone a dialog has its buttons at the bottom edge, where messages would cover them: send them to the top. */
+@media (max-width: 639px) {
+  body:has(.sheet) .Toastify__toast-container--bottom-right {
+    top: env(safe-area-inset-top, 0px);
+    bottom: auto;
   }
 }
 

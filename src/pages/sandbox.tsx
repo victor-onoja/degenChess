@@ -184,7 +184,7 @@ export default function Sandbox() {
         <meta name="robots" content="noindex" />
       </Head>
 
-      <header className="relative z-10 flex flex-wrap items-center gap-2 p-3">
+      <header className="hud-top relative z-10 flex flex-wrap items-center gap-2 p-3">
         <Link href="/" className="ghost" aria-label="Back to the yard">
           <Icon name="back" />
         </Link>
@@ -248,7 +248,7 @@ export default function Sandbox() {
         )}
       </div>
 
-      <footer className="relative z-10 flex flex-wrap items-center justify-center gap-2 p-3">
+      <footer className="hud-bottom relative z-10 flex flex-wrap items-center justify-center gap-2 p-3">
         <span className="soft text-sm">Stake each</span>
         <div className="rank">
           {STAKES.map((s) => (

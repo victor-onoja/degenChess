@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 import { toast } from "react-toastify";
 import { DISCORD_URL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { shortAddress } from "../lib/format";
 import { useNames } from "../lib/names";
+import { Sheet } from "./Sheet";
 
 const KINDS = [
   { id: "bug", name: "A bug", ask: "What happened, and what did you expect instead?" },
@@ -34,11 +34,6 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
-  useEffect(() => {
-    const close = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [onClose]);
 
   async function send() {
     setSending(true);
@@ -64,80 +59,70 @@ function FeedbackForm({ onClose }: { onClose: () => void }) {
     }
   }
 
-  // Rendered at the top of the page, so no header or board layer can sit over it.
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(3,2,8,0.72)] sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="feedback-title"
-        className="slab max-h-[92dvh] w-full max-w-md overflow-y-auto p-5 sm:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <h2 id="feedback-title" className="text-lg font-bold">
-            {sent ? "Thank you" : "Tell us what you think"}
-          </h2>
-          <button className="link text-sm" onClick={onClose}>
-            Close
-          </button>
-        </div>
-
-        {sent ? (
-          <>
-            <p className="mt-2">Sent. Every message is read.</p>
-            {DISCORD_URL && (
-              <a className="act act--bone mt-5 w-full" href={DISCORD_URL} target="_blank" rel="noreferrer">
-                Join the Discord
-              </a>
-            )}
-          </>
-        ) : (
-          <form
-            className="mt-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <div className="rank mb-4" role="group" aria-label="Kind of feedback">
-              {KINDS.map((k) => (
-                <button type="button" key={k.id} className="rank__square" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
-                  {k.name}
-                </button>
-              ))}
-            </div>
-            <label htmlFor="feedback-message" className="field-label">
-              {KINDS.find((k) => k.id === kind)!.ask}
-            </label>
-            <textarea
-              id="feedback-message"
-              className="min-h-[9rem] w-full p-3"
-              value={message}
-              onChange={(e) => setMessage(e.target.value.slice(0, 1500))}
-              autoFocus
-            />
-            <button type="submit" className="act mt-4 w-full" disabled={sending || message.trim().length < 5}>
-              {sending ? "Sending..." : "Send"}
-            </button>
-            <p className="soft mt-2 text-xs">
-              Sent with {address ? "your username" : "no name (you are not signed in)"}, the page you are on and your browser type, so a bug can be
-              found.
-              {DISCORD_URL && (
-                <>
-                  {" "}
-                  Prefer to talk?{" "}
-                  <a className="link" href={DISCORD_URL} target="_blank" rel="noreferrer">
-                    Join the Discord
-                  </a>
-                  .
-                </>
-              )}
-            </p>
-          </form>
-        )}
+  return (
+    <Sheet labelledBy="feedback-title" onClose={onClose}>
+      <div className="flex items-start justify-between gap-4">
+        <h2 id="feedback-title" className="text-lg font-bold">
+          {sent ? "Thank you" : "Tell us what you think"}
+        </h2>
+        <button className="link min-h-[44px] px-2 text-sm" onClick={onClose}>
+          Close
+        </button>
       </div>
-    </div>,
-    document.body
+
+      {sent ? (
+        <>
+          <p className="mt-2">Sent. Every message is read.</p>
+          {DISCORD_URL && (
+            <a className="act act--bone mt-5 w-full" href={DISCORD_URL} target="_blank" rel="noreferrer">
+              Join the Discord
+            </a>
+          )}
+        </>
+      ) : (
+        <form
+          className="mt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <div className="rank mb-4" role="group" aria-label="Kind of feedback">
+            {KINDS.map((k) => (
+              <button type="button" key={k.id} className="rank__square" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+                {k.name}
+              </button>
+            ))}
+          </div>
+          <label htmlFor="feedback-message" className="field-label">
+            {KINDS.find((k) => k.id === kind)!.ask}
+          </label>
+          <textarea
+            id="feedback-message"
+            className="min-h-[9rem] w-full p-3"
+            value={message}
+            onChange={(e) => setMessage(e.target.value.slice(0, 1500))}
+            autoFocus
+          />
+          <button type="submit" className="act mt-4 w-full" disabled={sending || message.trim().length < 5}>
+            {sending ? "Sending..." : "Send"}
+          </button>
+          <p className="soft mt-2 text-xs">
+            Sent with {address ? "your username" : "no name (you are not signed in)"}, the page you are on and your browser type, so a bug can be
+            found.
+            {DISCORD_URL && (
+              <>
+                {" "}
+                Prefer to talk?{" "}
+                <a className="link" href={DISCORD_URL} target="_blank" rel="noreferrer">
+                  Join the Discord
+                </a>
+                .
+              </>
+            )}
+          </p>
+        </form>
+      )}
+    </Sheet>
   );
 }

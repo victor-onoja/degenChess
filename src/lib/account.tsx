@@ -16,6 +16,7 @@ import { toast } from "react-toastify";
 import { CHAIN, CONTRACT_ADDRESS, NAMES_ADDRESS, TOKEN_ADDRESS } from "../config";
 import { degenChessAbi, erc20Abi, playerNamesAbi } from "../contracts/abi";
 import { referrerAddress } from "./referral";
+import { startWelcome } from "./welcome";
 import {
   createAccount,
   forgetCredentialHint,
@@ -56,8 +57,8 @@ interface AccountContext {
   busy: string | null;
   /** Set after sign-up: how long it took to reach the first confirmed transaction. */
   onboarding: { seconds: number } | null;
-  /** Creates the passkey account; `name` (optional) is claimed as the username in the same ceremony. */
-  signUp: (name?: string) => Promise<void>;
+  /** Creates the passkey account and claims `name` as its username, in the same ceremony. */
+  signUp: (name: string) => Promise<void>;
   unlock: () => Promise<boolean>;
   lock: () => void;
   signOut: () => void;
@@ -244,11 +245,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [queryClient]
   );
 
-  const signUp = useCallback(async (name?: string) => {
+  const signUp = useCallback(async (name: string) => {
     const started = Date.now();
     await track("Creating your account", async () => {
       const sessions = await createAccount();
       adopt(sessions);
+      startWelcome();
       try {
         const fundedAt = await drip(sessions.money.address);
         if (fundedAt !== null) await settle(fundedAt);
@@ -264,14 +266,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           });
         }
         setOnboarding({ seconds: (Date.now() - started) / 1000 });
-        if (name && NAMES_ADDRESS) {
-          // Best effort: a taken name shouldn't fail the whole sign-up.
+        if (name && NAMES_ADDRESS && gas > 0n) {
+          // A name taken in the meantime shouldn't fail the whole sign-up: the app asks for another before they play.
           await write(sessions.money.account, {
             address: NAMES_ADDRESS,
             abi: playerNamesAbi,
             functionName: "setName",
             args: [name],
-          }).catch(() => toast.warn(`The name "${name}" is taken. You can pick another from the menu.`));
+          }).catch((e) => toast.warn(refused(e) ? `Someone just took "${name}". Choose another username.` : `Couldn't claim "${name}" just now. Please try again.`));
         }
         // Arrived through someone's invite: record it, so they earn part of the fee on this player's games.
         const referrer = await referrerAddress(publicClient as never).catch(() => null);

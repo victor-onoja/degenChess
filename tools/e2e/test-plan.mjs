@@ -50,6 +50,7 @@ async function player(name, { phone = false, passkey = true, view } = {}) {
     phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 900 } }
   );
   // The laptop player drags on the 2D board here; its 3D default is checked with the spectator.
+  await ctx.addInitScript(() => localStorage.setItem("awaychess.welcome", "done")); // the set-up steps are Part 1b, in account-flows
   if (view) await ctx.addInitScript((v) => localStorage.setItem("degenchess.view", v), view);
   const page = await ctx.newPage();
   await page.clock.install();
@@ -188,13 +189,14 @@ await see("1.8", B, "Someone has that name. Try another");
 check("1.8", await button(B, "Play now").isDisabled(), "Play now is disabled for a taken name");
 await B.page.getByLabel("Username").fill("");
 await press(B, "Play now");
-await see("1.9", B, "You're in.", { timeout: 60000 });
-check("1.9", (await button(B, "Choose a username").count()) > 0, "the header shows a Choose a username button");
-await see("1.9", B, "Choose a username. Opponents and spectators see it instead of your address.");
-await B.page.locator("#yard").getByLabel("Username").fill(bob);
-await B.page.locator("#yard").getByText("Available").waitFor({ timeout: 20000 });
-await B.page.locator("#yard").getByRole("button", { name: "Claim" }).click();
-check("1.10", await button(B, bob).waitFor({ timeout: 60000 }).then(() => true, () => false), "after Claim the header shows the name");
+await see("1.9", B, "Pick a username first: 3 to 16 letters, numbers or _.");
+await B.page.waitForTimeout(1000);
+check("1.9", (await B.page.getByText("You're in.").count()) === 0 && (await button(B, "Play now").count()) === 1, "no account is made without a username");
+await B.page.getByLabel("Username").fill(bob);
+await B.page.getByText("Available").waitFor({ timeout: 20000 });
+await press(B, "Play now");
+await see("1.10", B, "You're in.", { timeout: 60000 });
+check("1.10", await button(B, bob).waitFor({ timeout: 60000 }).then(() => true, () => false), "the header shows the name");
 await idle(B);
 
 // ---------------------------------------------------------------- Part 2
@@ -404,8 +406,17 @@ const wallet = A.page.getByRole("dialog");
 await wallet.waitFor();
 await wallet.getByText(/MON for gas/).waitFor({ timeout: 30000 }).catch(() => {});
 let w = (await wallet.innerText()).replace(/\s+/g, " ");
-check("9.1", w.includes("Your money") && /MON for gas/.test(w) && w.includes("Copy address") && (await wallet.locator("svg").count()) > 0, "Your money shows the balance, MON for gas, a QR code and Copy address");
-check("9.2", w.includes("Invites") && (await wallet.locator("input, code, span").evaluateAll((els, ref) => els.some((e) => (e.value ?? e.textContent ?? "").includes(ref)), `?ref=${alice}`)), `Invites shows a link ending ?ref=${alice}`);
+const section = async (dialog, name) => {
+  const back = dialog.getByRole("button", { name: "Back to your money" });
+  if (await back.count()) await back.click();
+  await dialog.getByRole("button", { name }).click();
+};
+check("9.1", w.includes("Your money") && /MON for gas/.test(w) && ["Add funds", "Send", "Invites", "Your limits"].every((t) => w.includes(t)) && !w.includes("Copy address"), `Your money shows the balance, MON for gas and a short menu (${w})`);
+await section(wallet, "Add funds");
+check("9.1", (await wallet.getByRole("button", { name: "Copy address" }).count()) === 1 && (await wallet.locator("svg[shape-rendering]").waitFor({ timeout: 10000 }).then(() => true, () => false)), "Add funds opens a QR code and Copy address");
+await section(wallet, "Invites");
+check("9.2", (await wallet.locator("input, code, span").evaluateAll((els, ref) => els.some((e) => (e.value ?? e.textContent ?? "").includes(ref)), `?ref=${alice}`)), `Invites shows a link ending ?ref=${alice}`);
+await section(wallet, "Send");
 await wallet.getByLabel("Send to").fill(bob);
 await wallet.locator("input[aria-label=Amount]").fill("2");
 await see("9.3", A, `To ${bob}. Asks for your passkey.`);
@@ -443,6 +454,7 @@ await idle(C);
 await withdraw(B);
 await go(A, "/");
 await A.page.getByTitle("Add funds or send").click();
+await section(A.page.getByRole("dialog"), /^Invites/);
 await see("9.7", A, /Earned\s*0\.005 tUSD/, { label: "A's wallet shows Earned 0.005 tUSD" });
 w = (await A.page.getByRole("dialog").innerText()).replace(/\s+/g, " ");
 check("9.7", (await A.page.getByRole("dialog").getByRole("button", { name: "Withdraw", exact: true }).count()) === 1, `with a Withdraw button (${w.match(/Earned.{0,60}/)?.[0]})`);
@@ -458,7 +470,7 @@ check("10.1", [alice, bob, cara].every((n) => ladder.includes(n)) && ladder.incl
 
 await go(A, "/tournaments");
 await A.page.getByLabel("Tournament name").fill(`Test Cup ${stamp}`);
-await A.page.getByRole("group", { name: /Prize pot/ }).getByRole("button", { name: "5", exact: true }).click();
+await A.page.getByRole("group", { name: /Prize pot/ }).getByRole("button", { name: "$5", exact: true }).click();
 await press(A, "Top three: 50 / 30 / 20");
 await press(A, "1 day");
 check("10.2", (await button(A, "Create and pay 5 tUSD").count()) === 1, "the button reads Create and pay 5 tUSD");

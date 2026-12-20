@@ -40,8 +40,7 @@ export function RatingLink() {
   const show = (n: number) => (n > 0 ? n : "–");
 
   return (
-    <section className="mt-6">
-      <h3 className="field-label">Chess.com rating</h3>
+    <section>
       {rating ? (
         <>
           <p>

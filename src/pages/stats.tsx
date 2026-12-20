@@ -25,7 +25,7 @@ export default function StatsPage() {
   return (
     <div className="mx-auto max-w-[1240px] px-5 pb-24 sm:px-10">
       <Seo title="Open stats" />
-      <header className="flex items-center justify-between gap-4 py-4 sm:py-6">
+      <header className="page-head flex items-center justify-between gap-4">
         <Link href="/" aria-label="Away Chess home">
           <Wordmark compact />
         </Link>

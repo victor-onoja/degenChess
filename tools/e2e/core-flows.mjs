@@ -18,6 +18,7 @@ async function player(n, { phone = false, passkey = true } = {}) {
     phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 900 } }
   );
   // Desktop players drag on the 2D board; the phone player gets the phone default (2D) on its own.
+  await ctx.addInitScript(() => localStorage.setItem("awaychess.welcome", "done")); // the set-up steps have their own test (account-flows)
   if (!phone) await ctx.addInitScript(() => localStorage.setItem("degenchess.view", "2d"));
   // A fake clock that can be fast-forwarded, for the clock test.
   const page = await ctx.newPage();
@@ -50,6 +51,8 @@ async function go(p, url) {
   await p.page.waitForTimeout(500);
 }
 async function signUp(p) {
+  await p.page.getByLabel("Username").fill(`c_${Math.random().toString(36).slice(2, 9)}`);
+  await p.page.getByText("Available").waitFor({ timeout: 20000 });
   await click(p, "Play now");
   await p.page.getByText("You're in.").waitFor({ timeout: 60000 });
 }

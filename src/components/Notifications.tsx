@@ -6,9 +6,9 @@ const CHOICES: { topic: Topic; label: string; line: string }[] = [
   { topic: "cups", label: "Cups", line: "Half an hour before each cup starts." },
 ];
 
-const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, and open it from there.";
+const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, open it from there and tap I have a passkey to sign in.";
 
-/** Notifications and "install the app", in the wallet panel. Only what the player picks: no promotions. */
+/** Notifications and "install the app", in the wallet and the steps after sign-up. Only what the player picks: no promotions. */
 export function NotificationsSection() {
   const push = usePush();
   const { how, install } = useInstall();
@@ -22,8 +22,7 @@ export function NotificationsSection() {
   };
 
   return (
-    <section className="mt-6">
-      <h3 className="field-label">Notifications</h3>
+    <section>
       {push.support === "ok" && (
         <>
           <p className="soft text-sm">Only about your own games and the cups you choose. We never send promotions.</p>

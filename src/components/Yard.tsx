@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { parseEventLogs, parseUnits } from "viem";
 import { degenChessAbi } from "../contracts/abi";
@@ -13,14 +14,17 @@ import { Rated } from "./Rated";
 import { withApproval } from "../lib/stake";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { markSeeking, openSeeks, useSeeks } from "../lib/seek";
-import { tournamentSeat, useTournamentList } from "../lib/tournaments";
+import { type ListedTournament, tournamentSeat, useTournamentList } from "../lib/tournaments";
 import { useWatcherCounts } from "../lib/watchers";
 import { Icon } from "./Icon";
 import { ShareButton } from "./ShareButton";
+import { TournamentTeaser } from "./TournamentTeaser";
 import { type Cell, MiniBoard, waitingBoard } from "./MiniBoard";
 
 const STAKE_PRESETS = ["1", "5", "10"];
 const WAITING = { 0: waitingBoard("w"), 1: waitingBoard("b"), 2: waitingBoard("both") } as Record<number, Cell[][]>;
+const MAX_ID = 2n ** 255n; // newer than any game: the one about to be created
+const flipCoin = () => crypto.getRandomValues(new Uint8Array(1))[0] & 1;
 const START: Cell[][] = waitingBoard().map((row) => row.map(() => null));
 
 function parseStake(value: string): bigint | null {
@@ -33,12 +37,12 @@ function parseStake(value: string): bigint | null {
 }
 
 /** Start a board: the stake and the clock, each a rank of squares. */
-function StartBoard({ onOpenGame, seeks }: { onOpenGame: (id: bigint) => void; seeks: ListedGame[] }) {
+function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigint) => void; seeks: ListedGame[]; tournaments: ListedTournament[] }) {
   const { address, returning, busy, sendMoney, gameKeyTopUp } = useDegenAccount();
   const { balance } = useTokenState();
   const [stakeInput, setStakeInput] = useState("1");
-  const [control, setControl] = useState<(typeof TIME_CONTROLS)[number]>(TIME_CONTROLS[1]);
-  const [side, setSide] = useState(0);
+  const [control, setControl] = useState<(typeof TIME_CONTROLS)[number]>(TIME_CONTROLS[2]); // 10 + 5
+  const [side, setSide] = useState(2);
 
   const hasAccount = address !== null || returning;
   const stake = parseStake(stakeInput);
@@ -54,14 +58,18 @@ function StartBoard({ onOpenGame, seeks }: { onOpenGame: (id: bigint) => void; s
 
   async function createGame() {
     if (stake === null) return;
-    const receipt = await sendMoney(`Stake ${stakeInput} ${TOKEN_SYMBOL} & create game`, async (id) =>
-      withApproval(id.address, stake, {
+    const receipt = await sendMoney(`Stake ${stakeInput} ${TOKEN_SYMBOL} & create game`, async (id) => {
+      // A coin-flip game at a cup's stake and clock, from someone playing in that cup, is read as a cup
+      // game and closed to everyone else. For them the coin is flipped here instead, so a friend can join.
+      const game = { id: MAX_ID, white: id.address, stake, creatorSide: side, clock: describeClock(control.base, control.increment) };
+      const seat = tournamentSeat(game, tournaments) ? flipCoin() : side;
+      return withApproval(id.address, stake, {
         ...chessContract,
         functionName: "createGameAs",
-        args: [stake, id.gameKey, control.base, control.increment, side],
+        args: [stake, id.gameKey, control.base, control.increment, seat],
         value: await gameKeyTopUp(id.gameKey),
-      })
-    );
+      });
+    });
     const created = receipt && parseEventLogs({ abi: degenChessAbi, logs: receipt.logs, eventName: "GameCreated" })[0];
     if (created) onOpenGame(created.args.gameId);
   }
@@ -73,7 +81,7 @@ function StartBoard({ onOpenGame, seeks }: { onOpenGame: (id: bigint) => void; s
       const value = await gameKeyTopUp(id.gameKey);
       const waiting = (await openSeeks(id.address)).find((g) => g.stake === stake && g.clock === describeClock(control.base, control.increment));
       // White or Black, never the contract's coin flip: that is how a tournament game is recognised.
-      const colour = crypto.getRandomValues(new Uint8Array(1))[0] & 1;
+      const colour = flipCoin();
       const open = { ...chessContract, functionName: "createGameAs", args: [stake, id.gameKey, control.base, control.increment, colour], value };
       return withApproval(
         id.address,
@@ -100,7 +108,7 @@ function StartBoard({ onOpenGame, seeks }: { onOpenGame: (id: bigint) => void; s
       <div className="rank mb-4" role="group" aria-labelledby="stake-label">
         {STAKE_PRESETS.map((preset) => (
           <button key={preset} className="rank__square" aria-pressed={stakeInput === preset} onClick={() => setStakeInput(preset)}>
-            {preset}
+            ${preset}
           </button>
         ))}
         <input
@@ -297,8 +305,17 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
 
   return (
     <div className="yard">
-      <StartBoard onOpenGame={onOpenGame} seeks={seeks} />
+      <StartBoard onOpenGame={onOpenGame} seeks={seeks} tournaments={tournaments} />
       <div>
+        <section className="mb-10">
+          <div className="mb-3 flex items-baseline justify-between gap-4">
+            <h3 className="panel-title !mb-0">Tournaments</h3>
+            <Link className="link text-sm" href="/tournaments">
+              Start or join one
+            </Link>
+          </div>
+          <TournamentTeaser />
+        </section>
         {/* Players at their boards this minute, whatever they asked for: one tap to sit down with them. */}
         {seeks.length > 0 && (
           <section className="mb-6" aria-label="Looking for an opponent now">

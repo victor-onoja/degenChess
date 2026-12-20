@@ -28,7 +28,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const errors = [];
 async function page(passkey = true) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
-  await ctx.addInitScript(() => localStorage.setItem("degenchess.view", "2d"));
+  await ctx.addInitScript(() => (localStorage.setItem("degenchess.view", "2d"), localStorage.setItem("awaychess.welcome", "done")));
   const p = await ctx.newPage();
   if (passkey) {
     const cdp = await ctx.newCDPSession(p);
@@ -54,7 +54,7 @@ try {
 
   await p.getByTitle("Add funds or send").click();
   const wallet = p.getByRole("dialog");
-  await wallet.getByText("Chess.com rating").waitFor();
+  await wallet.getByRole("button", { name: "Chess.com rating" }).click();
   const code = (await wallet.locator("code", { hasText: /^away-[0-9a-f]{6}$/ }).innerText()).trim();
   check(/^away-[0-9a-f]{6}$/.test(code), `the wallet shows the player's code (${code})`);
 
@@ -84,6 +84,7 @@ try {
 
   // Anyone looking for a game sees the rating on this player's waiting board.
   await idle(p);
+  await p.getByRole("button", { name: "White", exact: true }).click();
   await p.getByRole("button", { name: "Create Game", exact: true }).click();
   await p.waitForURL(/game=\d+/, { timeout: 60000 });
   await p.getByText("Waiting for an opponent").waitFor({ timeout: 30000 });

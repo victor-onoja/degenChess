@@ -18,6 +18,7 @@ async function player(n, passkey = true) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
   await ctx.addInitScript(() => {
     localStorage.setItem("degenchess.view", "2d");
+    localStorage.setItem("awaychess.welcome", "done");
     localStorage.setItem("degenchess.watchView", "2d");
   });
   const page = await ctx.newPage();
@@ -59,7 +60,7 @@ step("Alice creates a tournament; Bob joins from its link; Alice starts it");
 await go(a, "/tournaments");
 await a.getByLabel("Tournament name").fill(`Cup ${stamp}`);
 // The host's choices: a 5 tUSD entry fee into a pot, winner takes all (the default split), one day.
-await a.getByRole("group", { name: /Prize pot/ }).getByRole("button", { name: "5", exact: true }).click();
+await a.getByRole("group", { name: /Prize pot/ }).getByRole("button", { name: "$5", exact: true }).click();
 await a.getByRole("button", { name: "1 day" }).click();
 await a.getByRole("button", { name: "Create and pay 5 tUSD" }).click();
 await a.waitForURL(/tournaments\?t=\d+/, { timeout: 60000 });

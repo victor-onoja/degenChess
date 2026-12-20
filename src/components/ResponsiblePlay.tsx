@@ -29,7 +29,8 @@ export function ResponsiblePlay() {
   });
   const [input, setInput] = useState("");
   const now = useNow();
-  if (!address || !own) return null;
+  if (!address) return null;
+  if (!own) return <p className="soft text-sm">Loading your limits...</p>;
 
   const [cap, pendingCap, pendingAt, excludedUntil] = own;
   const onBreak = Number(excludedUntil) > now;
@@ -48,8 +49,7 @@ export function ResponsiblePlay() {
   }
 
   return (
-    <section className="mt-6">
-      <h3 className="field-label">Your limits</h3>
+    <section>
       {isCapped(limits) && (
         <p className="soft text-sm">
           Account limit: {formatToken(limits!.maxStake)} {TOKEN_SYMBOL} a game. It rises as you play.
@@ -67,10 +67,10 @@ export function ResponsiblePlay() {
       </p>
       <div className="mt-2 flex items-stretch gap-2">
         <input
-          className="min-h-[44px] min-w-0 flex-1 rounded-[3px] bg-[var(--field)] px-3 text-sm"
+          className="min-h-[44px] min-w-0 flex-1 rounded-[3px] bg-[var(--field)] px-3"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={`Most you want to stake, in ${TOKEN_SYMBOL}`}
+          placeholder={`Most per game, in ${TOKEN_SYMBOL}`}
           inputMode="decimal"
           aria-label="Your own stake limit"
         />

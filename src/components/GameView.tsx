@@ -17,6 +17,7 @@ import { useNames } from "../lib/names";
 import { isMuted, setMuted, sfx } from "../lib/sound";
 import { useElementSize } from "../lib/useElementSize";
 import { AccountBar } from "./AccountBar";
+import { UsernameGate } from "./SignUp";
 import { parseEventLogs } from "viem";
 import { degenChessAbi } from "../contracts/abi";
 import { withApproval } from "../lib/stake";
@@ -640,6 +641,7 @@ export function GameView({
 
   return (
     <div className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-[var(--field-deep)]">
+      <UsernameGate hold={active && myColor !== null} />
       {mode === "3d" && (
         <Arena3D
           immersive
@@ -661,13 +663,13 @@ export function GameView({
       {focus && (
         <>
           {clockOn && active && (
-            <div className="slab pointer-events-none absolute left-3 top-3 z-20 px-3 py-1.5 text-sm font-bold">
+            <div className="slab pointer-events-none hud-corner absolute left-3 z-20 px-3 py-1.5 text-sm font-bold">
               <span className={turn === "w" ? "" : "soft"}>{formatClock(clockLeft.w)}</span>
               <span className="soft"> · </span>
               <span className={turn === "b" ? "" : "soft"}>{formatClock(clockLeft.b)}</span>
             </div>
           )}
-          <button className="ghost absolute right-3 top-3 z-20" aria-label="Exit focus" onClick={() => setFocus(false)}>
+          <button className="ghost hud-corner absolute right-3 z-20" aria-label="Exit focus" onClick={() => setFocus(false)}>
             <Icon name="fullscreen" />
           </button>
         </>
@@ -675,7 +677,7 @@ export function GameView({
 
       {/* Top HUD: navigation, view controls and the scoreboard. Only the controls catch clicks. */}
       {!focus && (
-      <div ref={setTopEl} className="pointer-events-none relative z-10 flex flex-col gap-2 p-3">
+      <div ref={setTopEl} className="hud-top pointer-events-none relative z-10 flex flex-col gap-2 p-3">
         <div className="flex items-center justify-between gap-2">
           <button className="ghost pointer-events-auto" onClick={onExit} aria-label={tournament !== null ? "Back to the tournament" : "Back to the yard"}>
             <Icon name="back" /> <span className="hidden sm:inline">{tournament !== null ? "Tournament" : "Yard"}</span>
@@ -834,7 +836,7 @@ export function GameView({
 
       {/* Bottom dock: what you can do right now. */}
       {!focus && (
-      <div ref={setBottomEl} className="pointer-events-none relative z-10 p-3">
+      <div ref={setBottomEl} className="hud-bottom pointer-events-none relative z-10 p-3">
         {slimDock ? (
           <div className="slab pointer-events-auto mx-auto flex w-full max-w-2xl items-center gap-2 px-3 py-2">
             <button className="ghost !min-w-[40px] !px-0" aria-label="Previous move" disabled={(viewPly ?? history.length) === 0} onClick={() => step((viewPly ?? history.length) - 1)}>

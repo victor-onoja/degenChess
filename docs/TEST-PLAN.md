@@ -41,14 +41,15 @@ Phone (Player A), signed out
 Laptop (Player B), signed out
 
 - [ ] 1.8 Type `t_alice` in the name box: it says "Someone has that name. Try another" and **Play now** is disabled.
-- [ ] 1.9 Clear the box and press **Play now** with no name. After sign-up the header shows a **Choose a username** button, and above the board list it says "Choose a username. Opponents and spectators see it instead of your address."
-- [ ] 1.10 In that box type `t_bob`, see "Available", press **Claim**, confirm with the passkey. The header now shows **t_bob**.
+- [ ] 1.9 Clear the box and press **Play now** with no name: "Pick a username first", and no account is made. Type `t_bob` and sign up.
+- [ ] 1.9b After sign-up a **Welcome** panel walks through five steps: connect chess.com, invite friends, notifications, money, limits. **Next**, **Back** and **Skip** all work, and it does not come back after a reload.
+- [ ] 1.10 The header shows **t_bob**.
 
 ## Part 2: Game 1, a capture and a checkmate the referee settles (8 min)
 
 Phone (A)
 
-- [ ] 2.1 In **Play**: Stake **1**, Clock **5 + 3**, Play as **White**. Tap **Create Game**, confirm with the passkey.
+- [ ] 2.1 In **Play**: Stake **$1**, Clock **5 + 3**, Play as **White** (a fresh page starts on $1, 10 + 5 and Random). Tap **Create Game**, confirm with the passkey.
 - [ ] 2.2 You land on the board. Phones open in **2D**. The panel says "Waiting for an opponent" with a big **Share invite link** and a **Cancel & Refund** button. **(by ear)** After your first tap, music plays while you wait.
 - [ ] 2.3 Tap **Share invite link**: the phone's share sheet opens. Send the link to yourself, or just close it.
 
@@ -184,8 +185,8 @@ Phone (A)
 
 Phone (A)
 
-- [ ] 9.1 Tap your balance. **Your money** opens above everything: the balance, "MON for gas", a QR code and **Copy address**.
-- [ ] 9.2 **Invites** shows your link ending `?ref=t_alice` and a **Share** button.
+- [ ] 9.1 Tap your balance. **Your money** opens above everything: the balance, "MON for gas", and a menu of titles. **Add funds** opens a QR code and **Copy address**; the arrow goes back.
+- [ ] 9.2 **Invites** opens and shows your link ending `?ref=t_alice` and a **Share** button.
 - [ ] 9.3 **Send**: type `t_bob` and `2`. It says "To t_bob. Asks for your passkey." Press Send, confirm. A message says "Send 2 tUSD to t_bob: done". Your balance drops by 2; B's rises by 2.
 - [ ] 9.4 Type a name nobody has: "No player has that username." Type your own name: "That's you."
 
@@ -197,7 +198,7 @@ Invite earnings (Player C: a brand-new account in the private window)
 
 Chess.com rating (needs a chess.com account; skip if you have none)
 
-- [ ] 9.8 In **Your money**, under **Chess.com rating**, there is a code like `away-1a2b3c` with a **Copy code** button, and a box for your chess.com username.
+- [ ] 9.8 In **Your money**, **Chess.com rating** opens a code like `away-1a2b3c` with a **Copy code** button, and a box for your chess.com username.
 - [ ] 9.9 Type your chess.com username and press **Link** without touching chess.com, confirm with the passkey. After a few seconds: "Your code was not on that chess.com profile. Put it in Location, save, and try again."
 - [ ] 9.10 On chess.com open Settings → Profile, paste the code into **Location**, save. Back in the wallet press **I've added it. Check again** (wait 15 seconds after the first try). It shows "chess.com/yourname · verified" with your Rapid, Blitz and Bullet ratings.
 - [ ] 9.11 Create a game: your name on the board is followed by a small glowing badge with the chess.com pawn and your rating, and on the other device your waiting board shows the same badge after your name. The leaderboard shows it too. The number is your rapid rating (blitz if you have no rapid, bullet if neither); hover to see all three. You can now take the code off your chess.com profile.
@@ -208,7 +209,7 @@ Chess.com rating (needs a chess.com account; skip if you have none)
 
 A tournament with a prize pot (A hosts; B and C play)
 
-- [ ] 10.2 A opens **Tournaments**, names it `Test Cup`, Stake per game **1**, Clock **5 + 3**, Prize pot **5**, **Top three: 50 / 30 / 20**, Runs for **1 day**. Presses **Create and pay 5 tUSD**, confirms.
+- [ ] 10.2 A opens **Tournaments**, names it `Test Cup`, Stake per game **$1**, Clock **5 + 3**, Prize pot **$5**, **Top three: 50 / 30 / 20**, Runs for **1 day**. Presses **Create and pay 5 tUSD**, confirms.
 - [ ] 10.3 The page shows "Prize pot 5 tUSD", A in the player list, and **Invite players**. Share or copy the link.
 - [ ] 10.4 Press **All tournaments**: `Test Cup` is under **Open**, showing "1 player", "5 tUSD to enter, pot 5 tUSD so far" and "hosted by t_alice". Open it again.
 - [ ] 10.5 B and C open the link and press **Join for 5 tUSD**. The pot reads **15 tUSD**.

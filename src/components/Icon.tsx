@@ -17,6 +17,7 @@ const PATHS = {
   prev: "M15 6l-6 6 6 6",
   next: "M9 6l6 6-6 6",
   first: "M7 6v12M17 6l-6 6 6 6",
+  close: "M6 6l12 12M18 6L6 18",
   last: "M17 6v12M7 6l6 6-6 6",
   flip: "M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5",
 } as const;

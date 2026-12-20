@@ -36,6 +36,20 @@ export function useNames(addresses: readonly (string | null | undefined)[]) {
   }, [unique, data]);
 }
 
+/**
+ * One player's username: undefined while unknown, null when they have none. Asks again every few
+ * seconds while there is none, so a claim that has just landed shows up by itself.
+ */
+export function useUsername(address: string | null | undefined): string | null | undefined {
+  const { data } = useReadContract({
+    ...namesContract,
+    functionName: "namesOf",
+    args: [address ? [address.toLowerCase() as `0x${string}`] : []],
+    query: { enabled: !!NAMES_ADDRESS && !!address, staleTime: 30_000, refetchInterval: (q) => ((q.state.data as readonly string[] | undefined)?.[0] === "" ? 4000 : false) },
+  });
+  return data?.[0] === undefined ? undefined : data[0] || null;
+}
+
 export type NameStatus = "empty" | "invalid" | "checking" | "available" | "yours" | "taken";
 
 /** Whether a username can be claimed by `me`, checked against the contract as the player types. */

@@ -13,7 +13,7 @@ const step = (msg) => console.log("-", msg);
 async function player(n) {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
   // This test drives the 2D board by drag and drop; the view choice is a non-secret UI preference.
-  await ctx.addInitScript(() => localStorage.setItem("degenchess.view", "2d"));
+  await ctx.addInitScript(() => (localStorage.setItem("degenchess.view", "2d"), localStorage.setItem("awaychess.welcome", "done")));
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -84,6 +84,7 @@ const p2 = await player(2);
 step("P1 signs up with one passkey ceremony, claiming a username");
 const username = `bull_${Date.now().toString(36).slice(-6)}`;
 await p1.page.getByLabel("Username").fill(username);
+await p1.page.getByText("Available").waitFor({ timeout: 20000 });
 await click(p1, "Play now");
 await p1.page.getByText("You're in.").waitFor({ timeout: 60000 });
 console.log("  " + (await p1.page.getByText("You're in.").innerText()));
@@ -94,12 +95,15 @@ console.log(`  sign-up ceremonies beyond passkey creation: ${base1}`);
 await shot(p1, "1-signed-up");
 
 step("P1 stakes and creates a game (money action: one passkey prompt)");
+await click(p1, "White");
 await click(p1, /^Create Game$/);
 await p1.page.waitForURL(/game=\d+/, { timeout: 60000 });
 await p1.page.getByText("Waiting for an opponent").waitFor();
 assertEqual((await p1.prompts()) - base1, 1, "P1 prompts for staking");
 
 step("P2 signs up and joins from the lobby");
+await p2.page.getByLabel("Username").fill(`bear_${Date.now().toString(36).slice(-6)}`);
+await p2.page.getByText("Available").waitFor({ timeout: 20000 });
 await click(p2, "Play now");
 await p2.page.getByText("You're in.").waitFor({ timeout: 60000 });
 const base2 = await p2.prompts();
@@ -110,7 +114,7 @@ await idle(p2);
 assertEqual((await p2.prompts()) - base2, 1, "P2 prompts for joining");
 await p2.page.getByText(username).first().waitFor({ timeout: 30000 });
 console.log(`  ok: P2 sees the opponent's username (${username}) and a running clock`);
-await p2.page.getByText(/^\d:\d\d$/).first().waitFor({ timeout: 30000 });
+await p2.page.getByText(/^\d+:\d\d$/).first().waitFor({ timeout: 30000 });
 
 step("Moves are prompt-free");
 const before = [await p1.prompts(), await p2.prompts()];
