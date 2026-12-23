@@ -30,7 +30,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createWalletClient, http, isAddress, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { analyse, connect, describe, isNews, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
+import { analyse, connect, describe, isNews, moveLog, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
 import { chessAbi, readChessCom, readClock, readGames, readLimits, readMoves, readSeeds, STATUS, target, toUci } from "./chain.mjs";
 import { openEngine } from "./engine.mjs";
 import { rateGames } from "./ratings.mjs";
@@ -123,7 +123,10 @@ async function askAnticheat(game, ratings) {
   const stamps = await moveTimes(t, game);
   if (!stamps) return { skipped: "move times not found" };
   const uci = (await readMoves(t, game.id)).map(Number).map(toUci);
-  const result = await analyse(anticheat, describe({ contract: t.chess, game, uci, stamps, ratings, clock }));
+  const d = describe({ contract: t.chess, game, uci, stamps, ratings, clock });
+  log(`anti-cheat: game ${game.id}, ${d.moves.length} moves, ${clock.base / 60}+${clock.increment}, sent`);
+  const result = await analyse(anticheat, d);
+  for (const line of moveLog(result, game.id)) log(`anti-cheat: ${line}`);
   return { verdicts: verdicts(result, await standings(anticheat, result), ratings) };
 }
 
@@ -132,6 +135,7 @@ async function anticheatPass(state) {
   const seen = state.anticheat.games;
   const queue = state.finished.filter((g) => !(g.id in seen) && g.moveCount >= ANTICHEAT_MIN_PLIES).sort((a, b) => a.lastMoveAt - b.lastMoveAt);
   if (!queue.length) return;
+  log(`anti-cheat: ${queue.length} game(s) to check`);
   const seeds = await readSeeds(t, [...new Set(state.finished.flatMap((g) => [g.white, g.black]))]);
   const ratings = rateGames(state.finished, seeds);
   const until = Date.now() + ANTICHEAT_BUDGET;

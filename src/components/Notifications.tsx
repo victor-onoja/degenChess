@@ -1,4 +1,4 @@
-import type { Topic } from "../lib/pushShared";
+import { TOPICS, type Topic } from "../lib/pushShared";
 import { usePush, useInstall } from "../lib/push";
 
 const CHOICES: { topic: Topic; label: string; line: string }[] = [
@@ -6,7 +6,7 @@ const CHOICES: { topic: Topic; label: string; line: string }[] = [
   { topic: "cups", label: "My tournaments", line: "Half an hour before one you joined starts, and when the host starts it." },
 ];
 
-const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, open it from there and tap I have a passkey to sign in.";
+const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, open it from there and tap Sign in.";
 
 /** Notifications and "install the app", in the wallet and the steps after sign-up. Only what the player picks: no promotions. */
 export function NotificationsSection() {
@@ -57,6 +57,23 @@ export function NotificationsSection() {
   );
 }
 
+/** Straight after sign-up: one tap turns on everything. The toggles are in the wallet for turning things off. */
+export function TurnOnNotifications() {
+  const push = usePush();
+  if (push.support !== "ok" || push.topics !== null) return <NotificationsSection />;
+  return (
+    <section>
+      <p>Know when someone sits down at your board, when it&apos;s your move, and before a tournament you joined starts.</p>
+      <p className="soft mt-1 text-sm">Nothing else, and never promotions. You can turn either off in your wallet.</p>
+      <button className="act act--bone mt-4 w-full" disabled={push.busy} onClick={() => void push.enable([...TOPICS])}>
+        {push.busy ? "Turning on..." : "Turn on notifications"}
+      </button>
+      <p className="soft mt-1 text-xs">The browser asks first, then your passkey.</p>
+      <Confirm push={push} />
+    </section>
+  );
+}
+
 /** One tap to be told about one thing, where it matters: on the waiting screen, or in a tournament you joined. */
 export function NotifyMe({ topic, ask, on }: { topic: Topic; ask: string; on: string }) {
   const push = usePush();
@@ -65,7 +82,7 @@ export function NotifyMe({ topic, ask, on }: { topic: Topic; ask: string; on: st
   if (push.support !== "ok") return null;
   return (
     <>
-      <button className="act act--bone w-full" disabled={push.busy} onClick={() => void (push.topics ? push.choose([...push.topics, topic]) : push.enable([topic]))}>
+      <button className="act act--bone w-full" disabled={push.busy} onClick={() => void (push.topics ? push.choose([...push.topics, topic]) : push.enable([...TOPICS]))}>
         {push.busy ? "Turning on..." : ask}
       </button>
       <Confirm push={push} />

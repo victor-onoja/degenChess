@@ -6,7 +6,7 @@ import { formatToken } from "../lib/format";
 import { useUsername } from "../lib/names";
 import { useInstall, usePush } from "../lib/push";
 import { saveWelcome, welcomeStep } from "../lib/welcome";
-import { NotificationsSection } from "./Notifications";
+import { TurnOnNotifications } from "./Notifications";
 import { RatingLink } from "./RatingLink";
 import { ResponsiblePlay } from "./ResponsiblePlay";
 import { Sheet } from "./Sheet";
@@ -28,9 +28,9 @@ export function Welcome() {
   if (step === null || !address || !name) return null;
 
   const steps: { title: string; body: ReactNode }[] = [
+    ...(support !== "off" || how !== null ? [{ title: "Turn on notifications", body: <TurnOnNotifications /> }] : []),
     ...(RATINGS_ADDRESS ? [{ title: "Connect your chess.com account", body: <RatingLink /> }] : []),
     { title: "Invite friends and earn", body: <Invites /> },
-    ...(support !== "off" || how !== null ? [{ title: "Turn on notifications", body: <NotificationsSection /> }] : []),
     {
       title: "Add, receive and send money",
       body: (

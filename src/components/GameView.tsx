@@ -299,6 +299,7 @@ export function GameView({
   useEffect(() => setCompact(window.innerWidth < 640), []);
   // The bottom panel is one line during play, on every screen, until the player opens it.
   const [dockOpen, setDockOpen] = useState(false);
+  const [resignAsk, setResignAsk] = useState(false);
 
   // Focus: nothing but the board. Uses the browser's fullscreen too where the device allows it.
   const [focus, setFocusState] = useState(false);
@@ -1047,7 +1048,25 @@ export function GameView({
                   {timeDraw ? "Settle the draw" : "Claim win on timeout"}
                 </button>
               )}
-              {!flagFell && (
+              {!flagFell && resignAsk && (
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Resign this game?">
+                <p className="min-w-0 flex-1 text-sm font-bold">Resign? You lose this game.</p>
+                <button className="ghost" autoFocus onClick={() => setResignAsk(false)}>
+                  Keep playing
+                </button>
+                <button
+                  className="act act--sm danger"
+                  disabled={pending !== null}
+                  onClick={() => {
+                    setResignAsk(false);
+                    void moneyCall("Resign", "resign");
+                  }}
+                >
+                  Yes, resign
+                </button>
+              </div>
+              )}
+              {!flagFell && !resignAsk && (
               <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 soft truncate text-sm">
                   {premoveText
@@ -1066,8 +1085,8 @@ export function GameView({
                 >
                   {iOfferedDraw ? "Draw offered" : "Offer draw"}
                 </button>
-                {/* Resigning settles money, so it is confirmed with the passkey rather than the game key. */}
-                <button className="act act--sm danger" disabled={pending !== null} onClick={() => moneyCall("Resign", "resign")}>
+                {/* Asked first, then confirmed with the passkey: resigning settles money. */}
+                <button className="act act--sm danger" disabled={pending !== null} onClick={() => setResignAsk(true)}>
                   Resign
                 </button>
               </div>

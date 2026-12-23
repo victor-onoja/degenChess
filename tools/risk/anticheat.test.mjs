@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { analyse, connect, describe, isNews, legalPlies, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
+import { analyse, connect, describe, isNews, legalPlies, moveLog, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
 import { rateGames, START } from "./ratings.mjs";
 import { blockAt, moveTimes, thinkingTimes } from "./times.mjs";
 
@@ -81,6 +81,7 @@ test("sends a game in order, waits for it, and reports without acting", async ()
       got.push([req.method, decodeURIComponent(req.url), s ? JSON.parse(s) : null]);
       if (req.url.startsWith("/v1/players/")) return res.end(JSON.stringify({ ...side(req.url.slice(12), req.url.includes("aaaa") ? "high" : "clean"), gamesAnalysed: 4 }));
       const done = req.method === "GET" && ++polls > 1;
+      if (req.method === "GET") assert.match(req.url, /\?include=moves$/, "asks for the move-by-move table");
       res.end(JSON.stringify(done ? { status: "done", players: { white: side(A.toLowerCase(), "hold"), black: side(B.toLowerCase(), "clean") } } : { status: "analysing" }));
     });
   });
@@ -101,6 +102,24 @@ test("sends a game in order, waits for it, and reports without acting", async ()
   assert.match(text, /over their last 4/);
   assert.match(text, /still a guess/);
   assert.match(text, /Action: none/);
+});
+
+test("the log has a line for every move, in order, then each side's verdict", () => {
+  const m = (ply, san, extra = {}) => ({ ply, san, best: san, loss: 0, accuracy: 100, timeMs: 1500, humanPct: 40, ...extra });
+  const result = {
+    status: "done",
+    players: {
+      white: { ...side(A.toLowerCase(), "clean"), cheatScore: 4, moves: [m(1, "e4", { book: true }), m(3, "Nf3", { best: "Bc4", loss: 35, accuracy: 81, top1: false })] },
+      black: { ...side(B.toLowerCase(), "watch"), moves: [m(2, "e5", { book: true }), m(4, "Nc6", { top1: true, unnatural: "Unusual" })] },
+    },
+  };
+  const lines = moveLog(result, 7);
+  assert.deepEqual(lines.slice(0, 4).map((l) => l.split(" ").slice(2, 4).join(" ")), ["1. e4", "1... e5", "2. Nf3", "2... Nc6"]);
+  assert.match(lines[2], /\(engine: Bc4\) loss 35 accuracy 81 1\.5s human 40%$/);
+  assert.match(lines[3], /\[engine's first choice, unusual\]$/);
+  assert.match(lines[4], /white 0xaaaa.*: clean, cheat score 4\/100, 80% engine moves over 20 counted/);
+  assert.match(lines[5], /black .*: watch/);
+  assert.deepEqual(moveLog({ status: "aborted" }, 9), ["game 9: aborted"]);
 });
 
 test("a service that is off, broken or refusing the key is down, not a verdict", async () => {

@@ -78,7 +78,7 @@ export async function analyse(call, d, { timeoutMs = 180_000, pollMs = 1000 } = 
   await call("POST", `${path}/end`, d.end);
   const until = Date.now() + timeoutMs;
   for (;;) {
-    const r = await call("GET", path);
+    const r = await call("GET", `${path}?include=moves`);
     if (r.status === "done" || r.status === "aborted") return r;
     if (r.status === "failed") throw new ServiceDown("analysis failed");
     if (Date.now() > until) throw new ServiceDown("analysis is taking too long");
@@ -135,6 +135,33 @@ export function verdicts(result, accounts, ratings) {
  * @param before the severity last reported for this account
  */
 export const isNews = (v, before = 0) => v.severity > before || (SEVERITY[v.gameFlag] ?? 0) >= 2;
+
+/**
+ * The log lines for one analysed game: a line for each move as the service judged it, then each side's
+ * verdict. Pure, so it can be tested. Discord only hears about flags; the log hears everything.
+ */
+export function moveLog(result, gameId) {
+  if (result.status !== "done") return [`game ${gameId}: ${result.status}`];
+  const out = [];
+  const moves = ["white", "black"].flatMap((side) => (result.players[side].moves ?? []).map((m) => ({ ...m, side })));
+  for (const m of moves.sort((a, b) => a.ply - b.ply)) {
+    const n = `${Math.ceil(m.ply / 2)}${m.ply % 2 ? "." : "..."}`;
+    const tags = [m.book && "book", m.forced && "only move", m.decided && "already decided", m.skip && "not counted", m.blunder && "blunder", m.top1 && "engine's first choice", m.critical && "critical", m.unnatural && m.unnatural.toLowerCase()].filter(Boolean);
+    out.push(
+      `game ${gameId} ${n} ${m.san}` +
+        (m.best && m.best !== m.san ? ` (engine: ${m.best})` : "") +
+        ` loss ${m.loss ?? "-"} accuracy ${m.accuracy ?? "-"}` +
+        (m.timeMs == null ? "" : ` ${(m.timeMs / 1000).toFixed(1)}s`) +
+        (m.humanPct == null ? "" : ` human ${m.humanPct}%`) +
+        (tags.length ? ` [${tags.join(", ")}]` : "")
+    );
+  }
+  for (const side of ["white", "black"]) {
+    const p = result.players[side];
+    out.push(`game ${gameId} ${side} ${p.playerId.slice(0, 6)}…${p.playerId.slice(-4)}: ${p.flag}, cheat score ${p.cheatScore}/100, ${p.engineMatchPct ?? "?"}% engine moves over ${p.countedMoves} counted${p.reasons?.length ? `; ${p.reasons.slice(0, 3).join("; ")}` : ""}`);
+  }
+  return out;
+}
 
 /** The Discord message for one flagged side. */
 export function report(v, { gameId, link, trial }) {

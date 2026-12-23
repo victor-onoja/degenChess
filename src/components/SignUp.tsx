@@ -54,12 +54,13 @@ export function SignUpForm({ action = "Play now", autoFocus = false }: { action?
       >
         {hint && (hint.endsWith(".") ? hint : `${hint}.`)}
       </p>
-      <p className="soft mt-3 text-sm">
-        One tap with Face ID or a fingerprint. Opponents see your username, never your address.{" "}
-        <button type="button" className="link" disabled={busy !== null} onClick={() => void unlock()}>
-          I have a passkey
+      <p className="soft mt-3 text-sm">One tap with Face ID or a fingerprint. Opponents see your username, never your address.</p>
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="soft">Played here before?</span>
+        <button type="button" className="act min-w-[9rem]" disabled={busy !== null} onClick={() => void unlock()}>
+          Sign in
         </button>
-      </p>
+      </div>
       <p className="soft mt-2 text-xs">
         By playing you confirm you&apos;re 18 or older and agree to the{" "}
         <Link className="link" href="/terms">

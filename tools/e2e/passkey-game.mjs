@@ -161,7 +161,7 @@ await p2.page.evaluate(() => {
 await p2.page.goto(gameUrl);
 await p2.page.getByRole("button", { name: "Play now", exact: true }).waitFor({ timeout: 30000 });
 console.log("  after wipe the app shows the signed-out state");
-await click(p2, "I have a passkey");
+await p2.page.getByRole("button", { name: "Sign in", exact: true }).first().click({ timeout: 60000 });
 await p2.page.getByText("(you)").waitFor({ timeout: 30000 });
 await idle(p2);
 assertEqual(await p2.prompts(), before[1] + 1, "P2 prompts to fully restore identity + game key");
@@ -192,6 +192,7 @@ if (process.env.REFEREE === "1") {
 } else {
   step("Black resigns (money action: passkey prompt), both withdraw");
   await click(p2, /^Resign$/);
+  await click(p2, "Yes, resign");
   await p1.page.getByText("Finished - White wins").waitFor({ timeout: 60000 });
   assertEqual(await p2.prompts(), before[1] + 2, "P2 prompts after resigning");
 }

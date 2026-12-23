@@ -53,7 +53,7 @@ check(true, `first player signed up as ${taken}`);
 
 // The set-up steps after sign-up: one at a time, in order, and only once.
 const welcome = first.getByRole("dialog");
-const titles = [...(process.env.NEXT_PUBLIC_RATINGS_ADDRESS ? ["Connect your chess.com account"] : []), "Invite friends and earn", "Turn on notifications", "Add, receive and send money", "Set your limits"];
+const titles = ["Turn on notifications", ...(process.env.NEXT_PUBLIC_RATINGS_ADDRESS ? ["Connect your chess.com account"] : []), "Invite friends and earn", "Add, receive and send money", "Set your limits"];
 await welcome.getByText(`Welcome, ${taken}`).waitFor({ timeout: 30000 });
 const seen = [];
 for (;;) {

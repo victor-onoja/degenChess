@@ -32,7 +32,7 @@ Phone (Player A), signed out
 
 - [ ] 1.1 The page loads with the Heroes and the Undead playing a game by themselves behind the headline "Every piece has skin in the game." Top left: the eyes logo and the words **Away Chess**. (Once you are signed in, a phone shows only the eyes, to leave room for your name and balance.)
 - [ ] 1.2 **(by eye)** The characters look sharp, not blurry. The page scrolls smoothly.
-- [ ] 1.3 Scroll down: **Play** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard**, **Tournaments** and **How it runs**; a line reading "Built on Monad", "Refereed by Chainlink CRE" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
+- [ ] 1.3 Scroll down: **Play** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard** and **Tournaments**; a line reading "Built on Monad", "Refereed by Chainlink CRE" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
 - [ ] 1.4 In the name box type `t_alice`. Under it: "Available. It's yours if you want it."
 - [ ] 1.5 Tap **Play now**. One Face ID or fingerprint prompt (some phones ask a second time, straight after). No wallet app, no seed phrase.
 - [ ] 1.6 A message appears: "You're in. 1 passkey tap, N s to your first transaction on Monad." Note the number of seconds: ______
@@ -42,7 +42,7 @@ Laptop (Player B), signed out
 
 - [ ] 1.8 Type `t_alice` in the name box: it says "Someone has that name. Try another" and **Play now** is disabled.
 - [ ] 1.9 Clear the box and press **Play now** with no name: "Pick a username first", and no account is made. Type `t_bob` and sign up.
-- [ ] 1.9b After sign-up a **Welcome** panel walks through five steps: connect chess.com, invite friends, notifications, money, limits. **Next**, **Back** and **Skip** all work, and it does not come back after a reload.
+- [ ] 1.9b After sign-up a **Welcome** panel walks through five steps: notifications first (one button, **Turn on notifications**, turns on games and tournaments), then connect chess.com, invite friends, money, limits. **Next**, **Back** and **Skip** all work, and it does not come back after a reload.
 - [ ] 1.10 The header shows **t_bob**.
 
 ## Part 2: Game 1, a capture and a checkmate the referee settles (8 min)
@@ -99,7 +99,7 @@ Phone (A)
 - [ ] 3.4 **(by ear)** On the laptop, taking the queen brings a "big capture" line from one army and a reply from the other. The two voices do **not** talk over each other, and the music dips while they speak.
 - [ ] 3.5 The laptop's bottom panel is one line too. Phone (A): the bottom panel is one line (arrows, a status and **...**), with no Resign showing. Tap **...**: the panel opens with **Offer draw**, **Resign**, the moves, and what each side took as small pieces on violet squares (four of them). **(by eye)** The black pieces are easy to see.
 - [ ] 3.6 Phone (A): tap the small arrow at the top of the open panel: it shrinks back to one line. Tap **...** to open it again.
-- [ ] 3.7 Phone (A): tap **Resign**, confirm with the passkey.
+- [ ] 3.7 Phone (A): tap **Resign**. It asks first: **Keep playing** goes back to the game. Tap **Resign** again, then **Yes, resign**, and confirm with the passkey.
 - [ ] 3.8 Result: **Finished - White wins**. **White 1.9**, **Black 0.05**. (Black keeps the 0.0513 it won by capturing, less the fee.)
 - [ ] 3.9 Both withdraw. On the home page A's header reads **100 tUSD** (100.95 − 1 + 0.05) and B's **99.9 tUSD** (99 − 1 + 1.9).
 
@@ -156,14 +156,14 @@ Third window (signed out, private window on the laptop)
 Phone (A): the "stateless" test
 
 - [ ] 6.4 While the game is live, clear the site's data in your browser settings (or open the game link in a browser where you've never signed in), then load the game page. It shows you as signed out.
-- [ ] 6.5 Tap **I have a passkey**, confirm. Your account, your username and your side of the game are back, and you can move.
+- [ ] 6.5 Tap **Sign in**, confirm. Your account, your username and your side of the game are back, and you can move.
 
 Laptop (B): lock and reload
 
 - [ ] 6.6 Press the **lock** button. The panel offers **Unlock with passkey to keep playing**. Press it, then **...**: Resign and Offer draw are back.
 - [ ] 6.7 Reload the page. It comes back locked (by design). One press unlocks it.
 - [ ] 6.8 Press the share button in the panel: on a laptop it **copies the link** ("Link copied. Paste it anywhere."), it does not open a share sheet.
-- [ ] 6.9 Finish the game: Black (B) presses **Resign** (in the open panel). **Finished - White wins**. Both withdraw.
+- [ ] 6.9 Finish the game: Black (B) presses **Resign** (in the open panel), then **Yes, resign**. **Finished - White wins**. Both withdraw.
 
 ## Part 7: Game 5, running out of time (5 min, 3 of them waiting)
 
@@ -185,7 +185,7 @@ Phone (A)
 
 Phone (A)
 
-- [ ] 9.1 Tap your balance. **Your money** opens above everything: the balance, "MON for gas", and a menu of titles. **Add funds** opens a QR code and **Copy address**; the arrow goes back.
+- [ ] 9.1 Tap your balance. **Your money** opens above everything: the balance (no MON or gas line), and a menu of titles. **Add funds** opens a QR code and **Copy address**; the arrow goes back.
 - [ ] 9.2 **Invites** opens and shows your link ending `?ref=t_alice` and a **Share** button.
 - [ ] 9.3 **Send**: type `t_bob` and `2`. It says "To t_bob. Asks for your passkey." Press Send, confirm. A message says "Send 2 tUSD to t_bob: done". Your balance drops by 2; B's rises by 2.
 - [ ] 9.4 Type a name nobody has: "No player has that username." Type your own name: "That's you."
@@ -193,7 +193,7 @@ Phone (A)
 Invite earnings (Player C: a brand-new account in the private window)
 
 - [ ] 9.5 Open A's invite link (`https://test.awaychess.com/?ref=t_alice`) in the private window and sign up as `t_cara`.
-- [ ] 9.6 B creates a game (1 tUSD), C joins, one move each, then C presses **Resign**. B withdraws.
+- [ ] 9.6 B creates a game (1 tUSD), C joins, one move each, then C presses **Resign**, then **Yes, resign**. B withdraws.
 - [ ] 9.7 A's wallet now shows **Earned 0.005 tUSD** (20% of C's half of the 0.05 fee) with a **Withdraw** button. Press it and confirm.
 
 Chess.com rating (needs a chess.com account; skip if you have none)

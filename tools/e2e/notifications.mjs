@@ -172,7 +172,7 @@ try {
   await notify.click();
   await a.page.getByText("Notifications are on: we'll tell you when someone sits down.").waitFor({ timeout: 60000 });
   const stored = [...devicesOf(a.address).values()].map((v) => JSON.parse(v));
-  check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.join() === "games", "the device is stored for the player, for their games only");
+  check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.sort().join() === "cups,games", "one tap turns on everything: the device is stored for the player, for games and tournaments");
 
   step("Someone sits down: the notifier sends an encrypted push");
   const vapid = webpush.generateVAPIDKeys();
@@ -226,9 +226,11 @@ try {
   await a.page.getByRole("dialog").getByRole("button", { name: "Notifications", exact: true }).click();
   const games = a.page.getByRole("button", { name: /^My games: on/ });
   await games.waitFor({ timeout: 30000 });
+  await a.page.getByRole("button", { name: /^My tournaments: on/ }).click();
+  await a.page.getByRole("button", { name: /^My tournaments: off/ }).waitFor({ timeout: 30000 });
+  check(JSON.parse([...devicesOf(a.address).values()][0]).topics.join() === "games", "tournaments turned off on their own");
   await a.page.getByRole("button", { name: /^My tournaments: off/ }).click();
   await a.page.getByRole("button", { name: /^My tournaments: on/ }).waitFor({ timeout: 30000 });
-  check(JSON.parse([...devicesOf(a.address).values()][0]).topics.sort().join() === "cups,games", "tournaments added");
   await games.click();
   await a.page.getByRole("button", { name: /^My games: off/ }).waitFor({ timeout: 30000 });
   await a.page.getByRole("button", { name: /^My tournaments: on/ }).click();
@@ -273,7 +275,7 @@ try {
   await b.page.getByText("Notifications are on: we'll tell you 30 minutes before, and when it starts.").waitFor({ timeout: 60000 });
   await a.page.getByRole("button", { name: "Remind me before it starts" }).click();
   await a.page.getByText("Notifications are on: we'll remind you 30 minutes before.").waitFor({ timeout: 60000 });
-  check([a, b].every((p) => JSON.parse([...devicesOf(p.address).values()][0]).topics.join() === "cups"), "host and player asked for the reminder, and nothing else");
+  check([a, b].every((p) => JSON.parse([...devicesOf(p.address).values()][0]).topics.includes("cups")), "host and player asked for the reminder");
 
   const before = pushes.length;
   await a.page.getByRole("button", { name: "Change the start time" }).click();

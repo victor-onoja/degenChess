@@ -71,6 +71,7 @@ async function press(p, name) {
   // Offer draw and Resign live in the bottom panel, which is one line during play.
   if (name === "Resign" || name === "Offer draw") await expand(p);
   await button(p, name).first().click({ timeout: 60000 });
+  if (name === "Resign") await button(p, "Yes, resign").click({ timeout: 30000 }); // it asks first
 }
 /** In-app navigation, as a player clicking around would do. A full reload locks the account by design. */
 async function go(p, url) {
@@ -172,7 +173,7 @@ check("1.1", (await A.page.locator("header .wordmark").innerText()).includes("Aw
 const foot = await text(A, "footer");
 check("1.3", ["Feedback", "Source", "Contract", "Credits"].every((l) => foot.includes(l)), `footer has Feedback, Source, Contract, Credits (${foot.slice(-60)})`);
 check("1.3", (await A.page.getByRole("heading", { name: "Play", exact: true }).count()) === 1 && (await button(A, /^Waiting \d+$/).count()) === 1 && (await button(A, /^Live \d+$/).count()) === 1 && (await button(A, /^Finished \d+$/).count()) === 1, "the board list has Waiting, Live and Finished tabs beside Play");
-for (const h of ["Leaderboard", "Tournaments", "How it runs"]) {
+for (const h of ["Leaderboard", "Tournaments"]) {
   check("1.3", (await A.page.getByRole("heading", { name: h }).count()) > 0, `the page has a "${h}" section`);
 }
 await A.page.getByLabel("Username").fill(alice);
@@ -265,6 +266,10 @@ check("3.6", (await shrink.count()) === 1, "the open panel has a shrink arrow at
 await shrink.click().catch(() => {});
 check("3.6", (await button(A, "Resign").count()) === 0, "the arrow shrinks it back to one line");
 await expand(A);
+await button(A, "Resign").click();
+check("3.7", (await button(A, "Yes, resign").count()) === 1 && (await button(A, "Keep playing").count()) === 1, "Resign asks first: Yes, resign or Keep playing");
+await button(A, "Keep playing").click();
+check("3.7", (await button(A, "Yes, resign").count()) === 0 && (await button(A, "Resign").count()) === 1, "Keep playing goes back to the game");
 await press(A, "Resign");
 for (const p of both) await see("3.8", p, "Finished - White wins");
 hud = await text(B); // the laptop's top bar shows both amounts with their unit
@@ -404,14 +409,14 @@ part("Part 9: wallet and invites");
 await A.page.getByTitle("Add funds or send").click();
 const wallet = A.page.getByRole("dialog");
 await wallet.waitFor();
-await wallet.getByText(/MON for gas/).waitFor({ timeout: 30000 }).catch(() => {});
+await wallet.getByText(/tUSD/).first().waitFor({ timeout: 30000 }).catch(() => {});
 let w = (await wallet.innerText()).replace(/\s+/g, " ");
 const section = async (dialog, name) => {
   const back = dialog.getByRole("button", { name: "Back to your money" });
   if (await back.count()) await back.click();
   await dialog.getByRole("button", { name }).click();
 };
-check("9.1", w.includes("Your money") && /MON for gas/.test(w) && ["Add funds", "Send", "Invites", "Your limits"].every((t) => w.includes(t)) && !w.includes("Copy address"), `Your money shows the balance, MON for gas and a short menu (${w})`);
+check("9.1", w.includes("Your money") && !/MON/.test(w) && ["Add funds", "Send", "Invites", "Your limits"].every((t) => w.includes(t)) && !w.includes("Copy address"), `Your money shows the balance and a short menu, no gas (${w})`);
 await section(wallet, "Add funds");
 check("9.1", (await wallet.getByRole("button", { name: "Copy address" }).count()) === 1 && (await wallet.locator("svg[shape-rendering]").waitFor({ timeout: 10000 }).then(() => true, () => false)), "Add funds opens a QR code and Copy address");
 await section(wallet, "Invites");

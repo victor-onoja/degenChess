@@ -20,30 +20,6 @@ import { Welcome } from "../components/Welcome";
 
 const AttractArena = dynamic(() => import("../components/arena/AttractArena"), { ssr: false });
 
-const FACTS = [
-  {
-    term: "One tap, no wallet",
-    text: "Your passkey is your account. Face ID or a fingerprint creates it. There is nothing to install and no phrase to write down.",
-  },
-  {
-    term: "Moves never ask",
-    text: "Your passkey makes two keys. One holds your money and asks every time. The other can only move pieces, so playing needs no confirmation at all.",
-  },
-  {
-    term: "Settled as you play",
-    text: "Each move is a transaction on Monad, confirmed in under a second. A capture pays the moment it lands, and if you lose you still keep what you took.",
-  },
-  REFEREE_KIND === "chainlink"
-    ? {
-        term: "A referee nobody can lean on",
-        text: "A Chainlink workflow replays every game. It pays out checkmates and draws on its own, and anyone who plays an illegal move forfeits everything.",
-      }
-    : {
-        term: "A referee that replays every move",
-        text: "Our referee service replays every game as it is played. It pays out checkmates and draws on its own, and anyone who plays an illegal move forfeits everything. Its code is public, and every verdict is a transaction anyone can check.",
-      },
-];
-
 const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 /** Passkeys belong to one hostname, so the two sites never share accounts. Says so where people sign up. */
@@ -179,15 +155,6 @@ const Home: NextPage = () => {
         </section>
 
         <section className="pt-24">
-          <h2 className="heading">How it runs</h2>
-          <dl className="facts mt-8">
-            {FACTS.map((f) => (
-              <div key={f.term}>
-                <dt>{f.term}</dt>
-                <dd>{f.text}</dd>
-              </div>
-            ))}
-          </dl>
           <p className="builton">
             <span>
               Built on{" "}

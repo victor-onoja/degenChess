@@ -38,3 +38,16 @@ A Discord flag gives the accounts, the evidence and a link to the game. Open the
 - Look up an account: `docker compose exec risk node tools/risk/risk-watch.mjs status <address>`
 
 Before a penalty the accounts stay frozen; if nobody acts, the freeze ends by itself when it runs out.
+
+## Watching it work
+
+Discord only hears about flags. The log hears everything: each finished game as it is sent to the
+anti-cheat service, then a line for every move as the service judged it (the move, the engine's choice when
+different, how much it lost, accuracy, thinking time, how likely a human of that rating was to play it, and
+tags such as book, only move, blunder, engine's first choice or unusual), then each side's verdict.
+
+```
+docker compose logs -f risk | grep anti-cheat
+```
+
+A game is checked when it finishes, within one pass (5 minutes), if it had at least 20 half-moves (10 each) and a clock.

@@ -71,8 +71,8 @@ export function AccountBar() {
       <button className="act act--sm min-h-[44px]" disabled={busy !== null} onClick={() => setJoining(true)}>
         {busy ?? "Play now"}
       </button>
-      <button className="link min-h-[44px] text-sm" disabled={busy !== null} onClick={() => void unlock()}>
-        I have a passkey
+      <button className="act act--sm min-h-[44px]" disabled={busy !== null} onClick={() => void unlock()}>
+        Sign in
       </button>
       {joining && <SignUpSheet onClose={() => setJoining(false)} />}
     </div>
