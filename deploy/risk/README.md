@@ -43,7 +43,7 @@ Before a penalty the accounts stay frozen; if nobody acts, the freeze ends by it
 
 Discord only hears about flags. The log hears everything: each finished game as it is sent to the
 anti-cheat service, a line for every move as the service judged it, each side's verdict, and each player's
-rating from our games next to their chess.com rating.
+rating.
 
 From your Mac's Terminal:
 
@@ -61,15 +61,15 @@ What the lines say:
 anti-cheat: game 42, 86 moves, 10+5, sent
 anti-cheat: game 42 12. Nf3 (engine: Bc4) loss 35 accuracy 81 2.1s human 40% [unusual]
 anti-cheat: game 42 white 0x1673…96BC: clean, cheat score 4/100, 38% engine moves over 30 counted, moves look like 1350-1500
-rating: 0x1673…96BC 1420 ± 118 over 17 game(s), settled; chess.com 1350 (+70)
+rating: 0x1673…96BC chess.com 1350
+rating: 0x6A9e…FcDB 1420 ± 118 from 17 game(s) here, settled
 ```
 
 - A move line: the move, the engine's choice if different, how much it lost (centipawns), accuracy, thinking
   time, how likely a human of that rating was to play it, and tags (book, only move, blunder, engine's first
   choice, unusual).
-- A rating line: strength from Away Chess games, with everyone else's linked chess.com rating as a
-  reference but never the player's own, so the two can be compared. "Still settling" until it is sure to
-  about 130 points, usually 15 to 20 games. A settled rating 300 or more above the chess.com rating they
-  linked is posted to Discord once, as a **Rating check**: not a flag, a prompt to look.
+- A rating line: the player's chess.com rating if they linked one. If not, a rating worked out from their
+  games here, measured against the players who did link chess.com: "still settling" until it is sure to
+  about 130 points, usually 15 to 20 games.
 
 Every player at once: `docker compose exec risk node tools/risk/risk-watch.mjs ratings`.

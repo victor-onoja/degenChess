@@ -49,51 +49,31 @@ export function rateGames(games, seeds = new Map(), minPlies = 10) {
   return out;
 }
 
-/** A rating counts as settled once it is this sure: 15 to 20 games, then within about 130 of the truth. */
+/** A rating from games counts as settled once it is this sure: 15 to 20 games, then within about 130 of the truth. */
 export const SETTLED_DEVIATION = 130;
-/** Settled this far above their chess.com rating: worth a reviewer's look. */
-export const FAR_ABOVE = 300;
 
 /**
- * Each player's strength from Away Chess games, to set beside the chess.com rating they linked. Everyone
- * else who linked one is held at it as a reference point, but never the player themselves: so their own
- * chess.com number can't steer what their games say. (A pool of new players alone floats around 1200 and
- * would make strong players look weak and weak ones strong.)
+ * The rating a reviewer sees for each player. Their chess.com rating when they linked one; otherwise one
+ * worked out from their games here, measured against the players who did link chess.com, until it settles.
  * @param seeds Map(address lower -> chess.com rating)
- * @returns Map(address lower -> { rating, deviation, games })
+ * @returns Map(address lower -> { source: "chess.com", rating } | { source: "games", rating, deviation, games })
  */
-export function ownRatings(games, seeds = new Map(), minPlies = 10) {
-  const order = [...games].sort((a, b) => a.lastMoveAt - b.lastMoveAt || a.id - b.id);
-  const latest = (rated, out, only) => {
-    for (const game of order) {
-      const r = rated.get(game.id);
-      for (const side of ["white", "black"]) {
-        const p = game[side].toLowerCase();
-        if (!only || p === only) out.set(p, r[side].after);
-      }
-    }
-  };
+export function playerRatings(games, seeds = new Map(), minPlies = 10) {
+  const rated = rateGames(games, seeds, minPlies);
   const out = new Map();
-  latest(rateGames(games, seeds, minPlies), out); // players with no chess.com account
-  for (const p of seeds.keys()) {
-    if (!games.some((g) => g.white.toLowerCase() === p || g.black.toLowerCase() === p)) continue;
-    const others = new Map([...seeds].filter(([q]) => q !== p));
-    latest(rateGames(games, others, minPlies), out, p);
+  for (const game of [...games].sort((a, b) => a.lastMoveAt - b.lastMoveAt || a.id - b.id)) {
+    for (const side of ["white", "black"]) {
+      const p = game[side].toLowerCase();
+      out.set(p, seeds.has(p) ? { source: "chess.com", rating: seeds.get(p) } : { source: "games", ...rated.get(game.id)[side].after });
+    }
   }
   return out;
 }
 
-const signed = (n) => (n >= 0 ? `+${n}` : String(n));
-
-/** "1480 ± 95 over 12 games, settled; chess.com 1350 (+130)", for logs, Discord and the status command. */
-export function describeRating(r, chessCom) {
-  const own = !r?.games
-    ? "no rated games here yet"
-    : `${Math.round(r.rating)} ± ${Math.round(r.deviation)} over ${r.games} game(s), ${r.deviation <= SETTLED_DEVIATION ? "settled" : "still settling"}`;
-  const theirs = chessCom ? `chess.com ${chessCom}${r?.games ? ` (${signed(Math.round(r.rating - chessCom))})` : ""}` : "no chess.com account linked";
-  return `${own}; ${theirs}`;
+/** "chess.com 1350", or "1420 ± 118 from 17 game(s) here, settled", for logs, Discord and the status command. */
+export function describeRating(r) {
+  if (!r) return "no rating yet";
+  if (r.source === "chess.com") return `chess.com ${r.rating}`;
+  if (!r.games) return "no rating yet: no counted games here";
+  return `${Math.round(r.rating)} ± ${Math.round(r.deviation)} from ${r.games} game(s) here, ${r.deviation <= SETTLED_DEVIATION ? "settled" : "still settling"}`;
 }
-
-/** Settled, and far above the chess.com rating they linked. */
-export const farAbove = (r, chessCom) => !!chessCom && !!r?.games && r.deviation <= SETTLED_DEVIATION && r.rating - chessCom >= FAR_ABOVE;
-

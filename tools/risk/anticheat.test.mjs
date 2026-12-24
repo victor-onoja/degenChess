@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { analyse, connect, describe, isNews, legalPlies, moveLog, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
-import { describeRating, farAbove, ownRatings, rateGames, START } from "./ratings.mjs";
+import { describeRating, playerRatings, rateGames, START } from "./ratings.mjs";
 import { blockAt, moveTimes, thinkingTimes } from "./times.mjs";
 
 const A = "0xAAAA000000000000000000000000000000000001";
@@ -102,7 +102,7 @@ test("sends a game in order, waits for it, and reports without acting", async ()
   assert.match(text, /over their last 4/);
   assert.match(text, /still a guess/);
   assert.match(text, /Action: none/);
-  assert.match(report(v[0], { gameId: 7, link: "L", trial: true, rating: "1480 ± 95" }), /From our games alone: 1480 ± 95/);
+  assert.match(report(v[0], { gameId: 7, link: "L", trial: true, rating: "chess.com 1350" }), /Rating: chess.com 1350/);
 });
 
 test("the log has a line for every move, in order, then each side's verdict", () => {
@@ -123,23 +123,18 @@ test("the log has a line for every move, in order, then each side's verdict", ()
   assert.deepEqual(moveLog({ status: "aborted" }, 9), ["game 9: aborted"]);
 });
 
-test("a rating from our games, settling over the games, beside the chess.com one", () => {
+test("the rating a reviewer sees: chess.com when linked, otherwise from games until it settles", () => {
   const C = "0x" + "c".repeat(40);
-  // A linked a 1100 chess.com account but keeps beating B and C, who are 1200 and 1250 on chess.com.
+  // A never linked chess.com and keeps beating B and C, who are 1200 and 1250 on chess.com.
   const games = Array.from({ length: 30 }, (_, i) => ({ id: i, white: A, black: i % 2 ? B : C, result: 1, moveCount: 40, lastMoveAt: 1000 + i }));
-  const seeds = new Map([[A.toLowerCase(), 1100], [B.toLowerCase(), 1200], [C.toLowerCase(), 1250]]);
-  const a = ownRatings(games, seeds).get(A.toLowerCase());
-  assert.equal(a.games, 30);
-  assert.ok(a.rating > 1600 && a.deviation <= 130, JSON.stringify(a));
-  assert.ok(Math.abs(ownRatings(games, new Map([[A.toLowerCase(), 2500], ...[...seeds].slice(1)])).get(A.toLowerCase()).rating - a.rating) < 1, "their own chess.com rating doesn't steer it");
-  assert.match(describeRating(a, 1100), /^\d+ ± \d+ over 30 game\(s\), settled; chess.com 1100 \(\+\d+\)$/);
-  const early = ownRatings(games.slice(0, 2), seeds).get(A.toLowerCase());
-  assert.match(describeRating(early, null), /still settling; no chess.com account linked$/);
-  assert.equal(describeRating(undefined, 1500), "no rated games here yet; chess.com 1500");
-  assert.ok(farAbove(a, 1100), "settled and far above chess.com");
-  assert.ok(!farAbove(a, Math.round(a.rating) - 100), "close to it");
-  assert.ok(!farAbove(a, null), "nothing to compare with");
-  assert.ok(!farAbove(early, 500), "not settled yet");
+  const seeds = new Map([[B.toLowerCase(), 1200], [C.toLowerCase(), 1250]]);
+  const shown = playerRatings(games, seeds);
+  assert.equal(describeRating(shown.get(B.toLowerCase())), "chess.com 1200", "a linked player shows their chess.com rating, whatever their games here");
+  const a = shown.get(A.toLowerCase());
+  assert.ok(a.source === "games" && a.rating > 1600 && a.deviation <= 130, JSON.stringify(a));
+  assert.match(describeRating(a), /^\d+ ± \d+ from 30 game\(s\) here, settled$/);
+  assert.match(describeRating(playerRatings(games.slice(0, 2), seeds).get(A.toLowerCase())), /from 2 game\(s\) here, still settling$/);
+  assert.equal(describeRating(undefined), "no rating yet");
 });
 
 test("a service that is off, broken or refusing the key is down, not a verdict", async () => {

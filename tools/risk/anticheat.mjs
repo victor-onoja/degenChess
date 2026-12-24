@@ -170,8 +170,7 @@ export function report(v, { gameId, link, trial, rating }) {
     `**Anti-cheat${trial ? " (trial)" : ""}: ${v.flag}** ${v.player.slice(0, 6)}…${v.player.slice(-4)} ${v.scope === "account" ? `over their last ${v.games} game(s), latest ${gameId}` : `in game ${gameId}`}`,
     `Cheat score ${v.cheatScore}/100, ${v.engineMatchPct ?? "?"}% engine moves over ${v.countedMoves} counted moves${v.points === null ? "" : `, ${v.points} unnatural-move points (hold is ${v.holdAt})`}`,
     ...v.reasons.slice(0, 4).map((r) => `• ${r}`),
-    v.ratingUnsure ? `Rating ${v.rating} is still a guess, so a strong newcomer can look like this.` : `Rating ${v.rating}`,
-    ...(rating ? [`From our games alone: ${rating}`] : []),
+    rating ? `Rating: ${rating}` : v.ratingUnsure ? `Rating ${v.rating} is still a guess, so a strong newcomer can look like this.` : `Rating ${v.rating}`,
     link,
     "Action: none. Advice for a reviewer only.",
   ].join("\n");
