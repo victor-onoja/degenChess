@@ -42,7 +42,7 @@ Laptop (Player B), signed out
 
 - [ ] 1.8 Type `t_alice` in the name box: it says "Someone has that name. Try another" and **Play now** is disabled.
 - [ ] 1.9 Clear the box and press **Play now** with no name: "Pick a username first", and no account is made. Type `t_bob` and sign up.
-- [ ] 1.9b After sign-up a **Welcome** panel walks through five steps: notifications first (one button, **Turn on notifications**, turns on games and tournaments), then connect chess.com, invite friends, money, limits. **Next**, **Back** and **Skip** all work, and it does not come back after a reload.
+- [ ] 1.9b After sign-up a **Welcome** panel walks through five steps: notifications first, then connect chess.com, invite friends, money, limits. On Chrome and Android the browser asks about notifications during sign-up, and if you allow it the first step already says **Notifications are on**; elsewhere one button, **Turn on notifications**, turns on games and tournaments. **Next**, **Back** and **Skip** all work, and it does not come back after a reload.
 - [ ] 1.10 The header shows **t_bob**.
 
 ## Part 2: Game 1, a capture and a checkmate the referee settles (8 min)
@@ -185,7 +185,7 @@ Phone (A)
 
 Phone (A)
 
-- [ ] 9.1 Tap your balance. **Your money** opens above everything: the balance (no MON or gas line), and a menu of titles. **Add funds** opens a QR code and **Copy address**; the arrow goes back.
+- [ ] 9.1 Tap your balance. **Your money** opens above everything: the balance, "MON for gas", and a menu of titles. **Add funds** opens a QR code and **Copy address**; the arrow goes back.
 - [ ] 9.2 **Invites** opens and shows your link ending `?ref=t_alice` and a **Share** button.
 - [ ] 9.3 **Send**: type `t_bob` and `2`. It says "To t_bob. Asks for your passkey." Press Send, confirm. A message says "Send 2 tUSD to t_bob: done". Your balance drops by 2; B's rises by 2.
 - [ ] 9.4 Type a name nobody has: "No player has that username." Type your own name: "That's you."
@@ -210,7 +210,7 @@ Chess.com rating (needs a chess.com account; skip if you have none)
 A tournament with a prize pot (A hosts; B and C play)
 
 - [ ] 10.2 A opens **Tournaments**, names it `Test Cup`, Stake per game **$1**, Clock **5 + 3**, Prize pot **$5**, **Top three: 50 / 30 / 20**, Runs for **1 day**. Presses **Create and pay 5 tUSD**, confirms.
-- [ ] 10.2b Set **Starts** to about 40 minutes from now before creating it. The tournament page, the list and the home page all show the time. B, once in, presses **Remind me before it starts**; about 10 minutes later the phone gets "Test Cup starts in 30 minutes". A can press **Change the start time**.
+- [ ] 10.2b Set **Starts** to about 40 minutes from now before creating it. The tournament page, the list and the home page all show the time. B, once in, presses **Remind me before it starts**; about 10 minutes later the phone gets "Test Cup starts in 30 minutes", then again 5 minutes and 1 minute before. A can press **Change the start time**. (A tournament with only its host in gets no reminders.)
 - [ ] 10.3 The page shows "Prize pot 5 tUSD", A in the player list, and **Invite players**. Share or copy the link.
 - [ ] 10.4 Press **All tournaments**: `Test Cup` is under **Open**, showing "1 player", "5 tUSD to enter, pot 5 tUSD so far" and "hosted by t_alice". Open it again.
 - [ ] 10.5 B and C open the link and press **Join for 5 tUSD**. The pot reads **15 tUSD**.

@@ -48,3 +48,52 @@ export function rateGames(games, seeds = new Map(), minPlies = 10) {
   }
   return out;
 }
+
+/** A rating counts as settled once it is this sure: 15 to 20 games, then within about 130 of the truth. */
+export const SETTLED_DEVIATION = 130;
+/** Settled this far above their chess.com rating: worth a reviewer's look. */
+export const FAR_ABOVE = 300;
+
+/**
+ * Each player's strength from Away Chess games, to set beside the chess.com rating they linked. Everyone
+ * else who linked one is held at it as a reference point, but never the player themselves: so their own
+ * chess.com number can't steer what their games say. (A pool of new players alone floats around 1200 and
+ * would make strong players look weak and weak ones strong.)
+ * @param seeds Map(address lower -> chess.com rating)
+ * @returns Map(address lower -> { rating, deviation, games })
+ */
+export function ownRatings(games, seeds = new Map(), minPlies = 10) {
+  const order = [...games].sort((a, b) => a.lastMoveAt - b.lastMoveAt || a.id - b.id);
+  const latest = (rated, out, only) => {
+    for (const game of order) {
+      const r = rated.get(game.id);
+      for (const side of ["white", "black"]) {
+        const p = game[side].toLowerCase();
+        if (!only || p === only) out.set(p, r[side].after);
+      }
+    }
+  };
+  const out = new Map();
+  latest(rateGames(games, seeds, minPlies), out); // players with no chess.com account
+  for (const p of seeds.keys()) {
+    if (!games.some((g) => g.white.toLowerCase() === p || g.black.toLowerCase() === p)) continue;
+    const others = new Map([...seeds].filter(([q]) => q !== p));
+    latest(rateGames(games, others, minPlies), out, p);
+  }
+  return out;
+}
+
+const signed = (n) => (n >= 0 ? `+${n}` : String(n));
+
+/** "1480 ± 95 over 12 games, settled; chess.com 1350 (+130)", for logs, Discord and the status command. */
+export function describeRating(r, chessCom) {
+  const own = !r?.games
+    ? "no rated games here yet"
+    : `${Math.round(r.rating)} ± ${Math.round(r.deviation)} over ${r.games} game(s), ${r.deviation <= SETTLED_DEVIATION ? "settled" : "still settling"}`;
+  const theirs = chessCom ? `chess.com ${chessCom}${r?.games ? ` (${signed(Math.round(r.rating - chessCom))})` : ""}` : "no chess.com account linked";
+  return `${own}; ${theirs}`;
+}
+
+/** Settled, and far above the chess.com rating they linked. */
+export const farAbove = (r, chessCom) => !!chessCom && !!r?.games && r.deviation <= SETTLED_DEVIATION && r.rating - chessCom >= FAR_ABOVE;
+

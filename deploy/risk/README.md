@@ -42,12 +42,34 @@ Before a penalty the accounts stay frozen; if nobody acts, the freeze ends by it
 ## Watching it work
 
 Discord only hears about flags. The log hears everything: each finished game as it is sent to the
-anti-cheat service, then a line for every move as the service judged it (the move, the engine's choice when
-different, how much it lost, accuracy, thinking time, how likely a human of that rating was to play it, and
-tags such as book, only move, blunder, engine's first choice or unusual), then each side's verdict.
+anti-cheat service, a line for every move as the service judged it, each side's verdict, and each player's
+rating from our games next to their chess.com rating.
+
+From your Mac's Terminal:
+
+1. `ssh quantic-vps` (logs you into the server)
+2. `cd ~/awaychess-risk`
+3. `docker compose logs -f --tail 50 risk | grep -E "anti-cheat|rating"`
+
+It shows the last 50 matching lines, then new ones as they come. Press **Ctrl+C** to stop watching (the
+service keeps running), and `exit` to leave the server. A game appears within 5 minutes of finishing, if it
+had at least 20 half-moves (10 each) and a clock.
+
+What the lines say:
 
 ```
-docker compose logs -f risk | grep anti-cheat
+anti-cheat: game 42, 86 moves, 10+5, sent
+anti-cheat: game 42 12. Nf3 (engine: Bc4) loss 35 accuracy 81 2.1s human 40% [unusual]
+anti-cheat: game 42 white 0x1673…96BC: clean, cheat score 4/100, 38% engine moves over 30 counted, moves look like 1350-1500
+rating: 0x1673…96BC 1420 ± 118 over 17 game(s), settled; chess.com 1350 (+70)
 ```
 
-A game is checked when it finishes, within one pass (5 minutes), if it had at least 20 half-moves (10 each) and a clock.
+- A move line: the move, the engine's choice if different, how much it lost (centipawns), accuracy, thinking
+  time, how likely a human of that rating was to play it, and tags (book, only move, blunder, engine's first
+  choice, unusual).
+- A rating line: strength from Away Chess games, with everyone else's linked chess.com rating as a
+  reference but never the player's own, so the two can be compared. "Still settling" until it is sure to
+  about 130 points, usually 15 to 20 games. A settled rating 300 or more above the chess.com rating they
+  linked is posted to Discord once, as a **Rating check**: not a flag, a prompt to look.
+
+Every player at once: `docker compose exec risk node tools/risk/risk-watch.mjs ratings`.

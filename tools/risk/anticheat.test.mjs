@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { analyse, connect, describe, isNews, legalPlies, moveLog, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
-import { rateGames, START } from "./ratings.mjs";
+import { describeRating, farAbove, ownRatings, rateGames, START } from "./ratings.mjs";
 import { blockAt, moveTimes, thinkingTimes } from "./times.mjs";
 
 const A = "0xAAAA000000000000000000000000000000000001";
@@ -102,6 +102,7 @@ test("sends a game in order, waits for it, and reports without acting", async ()
   assert.match(text, /over their last 4/);
   assert.match(text, /still a guess/);
   assert.match(text, /Action: none/);
+  assert.match(report(v[0], { gameId: 7, link: "L", trial: true, rating: "1480 ± 95" }), /From our games alone: 1480 ± 95/);
 });
 
 test("the log has a line for every move, in order, then each side's verdict", () => {
@@ -109,7 +110,7 @@ test("the log has a line for every move, in order, then each side's verdict", ()
   const result = {
     status: "done",
     players: {
-      white: { ...side(A.toLowerCase(), "clean"), cheatScore: 4, moves: [m(1, "e4", { book: true }), m(3, "Nf3", { best: "Bc4", loss: 35, accuracy: 81, top1: false })] },
+      white: { ...side(A.toLowerCase(), "clean"), cheatScore: 4, playingLevel: { text: "1650-1800" }, moves: [m(1, "e4", { book: true }), m(3, "Nf3", { best: "Bc4", loss: 35, accuracy: 81, top1: false })] },
       black: { ...side(B.toLowerCase(), "watch"), moves: [m(2, "e5", { book: true }), m(4, "Nc6", { top1: true, unnatural: "Unusual" })] },
     },
   };
@@ -117,9 +118,28 @@ test("the log has a line for every move, in order, then each side's verdict", ()
   assert.deepEqual(lines.slice(0, 4).map((l) => l.split(" ").slice(2, 4).join(" ")), ["1. e4", "1... e5", "2. Nf3", "2... Nc6"]);
   assert.match(lines[2], /\(engine: Bc4\) loss 35 accuracy 81 1\.5s human 40%$/);
   assert.match(lines[3], /\[engine's first choice, unusual\]$/);
-  assert.match(lines[4], /white 0xaaaa.*: clean, cheat score 4\/100, 80% engine moves over 20 counted/);
+  assert.match(lines[4], /white 0xaaaa.*: clean, cheat score 4\/100, 80% engine moves over 20 counted, moves look like 1650-1800/);
   assert.match(lines[5], /black .*: watch/);
   assert.deepEqual(moveLog({ status: "aborted" }, 9), ["game 9: aborted"]);
+});
+
+test("a rating from our games, settling over the games, beside the chess.com one", () => {
+  const C = "0x" + "c".repeat(40);
+  // A linked a 1100 chess.com account but keeps beating B and C, who are 1200 and 1250 on chess.com.
+  const games = Array.from({ length: 30 }, (_, i) => ({ id: i, white: A, black: i % 2 ? B : C, result: 1, moveCount: 40, lastMoveAt: 1000 + i }));
+  const seeds = new Map([[A.toLowerCase(), 1100], [B.toLowerCase(), 1200], [C.toLowerCase(), 1250]]);
+  const a = ownRatings(games, seeds).get(A.toLowerCase());
+  assert.equal(a.games, 30);
+  assert.ok(a.rating > 1600 && a.deviation <= 130, JSON.stringify(a));
+  assert.ok(Math.abs(ownRatings(games, new Map([[A.toLowerCase(), 2500], ...[...seeds].slice(1)])).get(A.toLowerCase()).rating - a.rating) < 1, "their own chess.com rating doesn't steer it");
+  assert.match(describeRating(a, 1100), /^\d+ ± \d+ over 30 game\(s\), settled; chess.com 1100 \(\+\d+\)$/);
+  const early = ownRatings(games.slice(0, 2), seeds).get(A.toLowerCase());
+  assert.match(describeRating(early, null), /still settling; no chess.com account linked$/);
+  assert.equal(describeRating(undefined, 1500), "no rated games here yet; chess.com 1500");
+  assert.ok(farAbove(a, 1100), "settled and far above chess.com");
+  assert.ok(!farAbove(a, Math.round(a.rating) - 100), "close to it");
+  assert.ok(!farAbove(a, null), "nothing to compare with");
+  assert.ok(!farAbove(early, 500), "not settled yet");
 });
 
 test("a service that is off, broken or refusing the key is down, not a verdict", async () => {

@@ -120,7 +120,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
       </label>
       <StartInput id="t-starts" value={starts} onChange={setStarts} />
       <p className="mb-4 mt-1 text-xs" style={{ color: startProblem(starts) ? "var(--alert)" : "var(--bone-soft)" }}>
-        {startProblem(starts) ?? "Everyone who joins can get a reminder 30 minutes before. You still press Start yourself."}
+        {startProblem(starts) ?? "Once two players are in, everyone who joined is reminded 30, 5 and 1 minute before. You still press Start yourself."}
       </p>
 
       <p id="t-fee" className="field-label">
@@ -252,7 +252,7 @@ function StartTime({ t, iAmIn, isHost }: { t: Tournament; iAmIn: boolean; isHost
         <NotifyMe
           topic="cups"
           ask={startsAt === undefined ? "Notify me when it starts" : "Remind me before it starts"}
-          on={isHost ? "we'll remind you 30 minutes before." : startsAt === undefined ? "we'll tell you when it starts." : "we'll tell you 30 minutes before, and when it starts."}
+          on={isHost ? "we'll remind you 30, 5 and 1 minute before." : startsAt === undefined ? "we'll tell you when it starts." : "we'll remind you 30, 5 and 1 minute before, and when it starts."}
         />
       )}
     </div>

@@ -62,10 +62,15 @@ test("a tournament is reminded about once per start time, in the half hour befor
   const due = (minutes, reminded = [], list = starts) => dueReminders(start + minutes * 60, reminded, list).map((s) => s.id);
   assert.deepEqual(due(-31), []);
   assert.deepEqual(due(-29), ["4"]);
-  assert.deepEqual(due(-29, [reminderKey(starts[0])]), [], "already reminded");
+  assert.deepEqual(due(-29, [reminderKey(starts[0], 1800)]), [], "already reminded");
+  const leads = (minutes, reminded = []) => dueReminders(start + minutes * 60, reminded, starts).map((s) => s.lead);
+  assert.deepEqual(leads(-29), [1800]);
+  assert.deepEqual(leads(-4.5, [reminderKey(starts[0], 1800)]), [300], "again at 5 minutes");
+  assert.deepEqual(leads(-0.5, [reminderKey(starts[0], 1800), reminderKey(starts[0], 300)]), [60], "and at 1 minute");
+  assert.deepEqual(leads(-3), [300], "a notifier that was down sends the one that matters now, not all three");
   assert.deepEqual(due(1), [], "its time has passed: too late");
   const moved = [{ id: "4", startsAt: start + 3600 }];
-  assert.deepEqual(due(35, [reminderKey(starts[0])], moved), ["4"], "the host moved it: reminded about the new time");
+  assert.deepEqual(due(35, [reminderKey(starts[0], 1800)], moved), ["4"], "the host moved it: reminded about the new time");
   assert.equal(cupReminder({ id: "4", name: "Cup", seconds: 1795 }).title, "Cup starts in 30 minutes");
   assert.equal(cupReminder({ id: "4", name: "Cup", seconds: 20 }).title, "Cup starts in 1 minute");
   assert.equal(cupReminder({ id: "4", name: "Cup", seconds: 20 }).url, "/tournaments?t=4");

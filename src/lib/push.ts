@@ -1,53 +1,12 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useDegenAccount } from "./account";
 import { consentMessage, deviceId, type Topic } from "./pushShared";
+import { api, currentSubscription, isIos, isStandalone, PUSH_CHANGED, registerWorker, support, urlBase64ToBytes, VAPID_KEY, type Support } from "./pushDevice";
+
+export { isStandalone, registerWorker, type Support };
 
 // Notifications on this device: the service worker (public/sw.js), the browser's push subscription,
 // and the sign-up stored by /api/push. The server's notifier (tools/notify) sends them.
-
-const VAPID_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
-
-/** Starts the service worker. It only shows notifications: it caches nothing and never touches requests. */
-export function registerWorker() {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
-}
-
-const isIos = () => typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent) && !("MSStream" in window);
-export const isStandalone = () =>
-  typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true);
-
-/**
- * ok: can be switched on. home-screen: an iPhone, where notifications need the app added to the Home
- * Screen first. blocked: the player said no to this site before (only the browser's settings undo that).
- * off: this browser has no push, or the site has no key yet.
- */
-export type Support = "ok" | "home-screen" | "blocked" | "off";
-
-function support(): Support {
-  if (typeof window === "undefined") return "off";
-  if (isIos() && !isStandalone()) return "home-screen";
-  if (!VAPID_KEY || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "off";
-  if (Notification.permission === "denied") return "blocked";
-  return "ok";
-}
-
-async function api(body: object): Promise<{ topics?: Topic[] | null }> {
-  const res = await fetch("/api/push", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error ?? `Couldn't save that (${res.status}).`);
-  return json;
-}
-
-function urlBase64ToBytes(base64: string) {
-  const raw = atob((base64 + "=".repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-async function currentSubscription() {
-  const reg = await navigator.serviceWorker.getRegistration("/");
-  return (await reg?.pushManager.getSubscription()) ?? null;
-}
 
 /**
  * This device's notifications. `topics` is null while they are off (or unknown). `confirm` is set when
@@ -63,19 +22,25 @@ export function usePush() {
   const [pending, setPending] = useState<{ sub: PushSubscription; topics: Topic[] } | null>(null);
 
   useEffect(() => {
-    const s = support();
-    setState(s);
-    if (s !== "ok") return;
     let live = true;
-    currentSubscription()
-      .then(async (sub) => {
-        if (!sub || Notification.permission !== "granted") return;
-        const { topics } = await api({ action: "get", endpoint: sub.endpoint });
-        if (live) setTopics(topics ?? null);
-      })
-      .catch(() => {});
+    const load = () => {
+      const s = support();
+      setState(s);
+      if (s !== "ok") return;
+      currentSubscription()
+        .then(async (sub) => {
+          if (!sub || Notification.permission !== "granted") return;
+          const { topics } = await api({ action: "get", endpoint: sub.endpoint });
+          if (live) setTopics(topics ?? null);
+        })
+        .catch(() => {});
+    };
+    load();
+    // Sign-up turns them on by itself: every copy of this hook picks that up.
+    window.addEventListener(PUSH_CHANGED, load);
     return () => {
       live = false;
+      window.removeEventListener(PUSH_CHANGED, load);
     };
   }, []);
 

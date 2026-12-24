@@ -5,8 +5,10 @@
 /** Hash for one Tournaments contract: tournament number -> unix seconds it is due to start. */
 export const startsKey = (chainId: number, tournaments: string) => `${chainId}:starts:${tournaments.toLowerCase()}`;
 
-/** How long before the start its players are reminded. */
-export const REMIND_SECONDS = 30 * 60;
+/** When its players are reminded, in seconds before the start: 30, 5 and 1 minute. */
+export const REMIND_AT = [30 * 60, 5 * 60, 60];
+/** A tournament with fewer players than this has no reminders: it isn't on yet. */
+export const REMIND_MIN_PLAYERS = 2;
 export const MAX_AHEAD_SECONDS = 90 * 86_400;
 
 /** What the host signs to set or move the start of their tournament. */

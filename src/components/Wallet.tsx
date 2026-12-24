@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { RATINGS_ADDRESS, TOKEN_SYMBOL } from "../config";
+import { useBalance } from "wagmi";
+import { CHAIN, RATINGS_ADDRESS, TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { useTokenState } from "../lib/contract";
 import { formatToken } from "../lib/format";
@@ -15,6 +16,7 @@ import { AddFunds, Invites, ReturnedWinnings, SendMoney, useInviteEarnings } fro
 export function Wallet({ onClose }: { onClose: () => void }) {
   const { address } = useDegenAccount();
   const { balance } = useTokenState();
+  const { data: gas } = useBalance({ address: address ?? undefined, chainId: CHAIN.id, query: { enabled: !!address } });
   const earned = useInviteEarnings();
   const { support } = usePush();
   const { how } = useInstall();
@@ -55,6 +57,7 @@ export function Wallet({ onClose }: { onClose: () => void }) {
           <p className="amount text-3xl">
             {formatToken(balance)} {TOKEN_SYMBOL}
           </p>
+          <p className="soft text-xs">{gas ? `${Number(gas.formatted).toFixed(3)} MON for gas` : "\u00a0"}</p>
           <ReturnedWinnings />
           <ul className="facts mt-5">
             {parts.map((p) => (

@@ -5,8 +5,9 @@ contract's new events and sends a notification to the players who asked for one 
 
 - **My games**: someone sat down at your board; a cup opponent opened a game you can take; your move, in a
   game without a clock.
-- **My tournaments**, only to the players in one: half an hour before the start time its host picked on the
-  website (the host too, to press Start), and when the host starts it. Never to a player on a break they
+- **My tournaments**, only to the players in one: 30, 5 and 1 minute before the start time its host picked
+  on the website (the host too, to press Start), and when the host starts it. Only once at least two
+  players have joined: until then it isn't on. Never to a player on a break they
   chose (`selfExcludedUntil`). A tournament without a start time has no reminder.
 
 Nothing else, and never anything promotional: players turn notifications on for their own games, and the

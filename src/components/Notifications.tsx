@@ -3,7 +3,7 @@ import { usePush, useInstall } from "../lib/push";
 
 const CHOICES: { topic: Topic; label: string; line: string }[] = [
   { topic: "games", label: "My games", line: "Someone sits down at your board, a cup opponent opens your game, or it's your move in a game without a clock." },
-  { topic: "cups", label: "My tournaments", line: "Half an hour before one you joined starts, and when the host starts it." },
+  { topic: "cups", label: "My tournaments", line: "30, 5 and 1 minute before one you joined starts, and when the host starts it." },
 ];
 
 const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, open it from there and tap Sign in.";
@@ -60,7 +60,14 @@ export function NotificationsSection() {
 /** Straight after sign-up: one tap turns on everything. The toggles are in the wallet for turning things off. */
 export function TurnOnNotifications() {
   const push = usePush();
-  if (push.support !== "ok" || push.topics !== null) return <NotificationsSection />;
+  if (push.topics !== null)
+    return (
+      <>
+        <p className="mb-3 font-bold">Notifications are on.</p>
+        <NotificationsSection />
+      </>
+    );
+  if (push.support !== "ok") return <NotificationsSection />;
   return (
     <section>
       <p>Know when someone sits down at your board, when it&apos;s your move, and before a tournament you joined starts.</p>

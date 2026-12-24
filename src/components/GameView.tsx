@@ -4,7 +4,7 @@ import { useBalance, useReadContract, useReadContracts } from "wagmi";
 import { parseEther } from "viem";
 import { Chessboard } from "react-chessboard";
 import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
-import { TOKEN_SYMBOL } from "../config";
+import { IS_MAINNET, TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useFeeBps, useLimits } from "../lib/contract";
 import { useLiveGame } from "../lib/live";
@@ -129,7 +129,7 @@ export function GameView({
   });
   const hasReferee = !!arbiter && arbiter !== ZERO_ADDRESS;
 
-  const { data: keyGas } = useBalance({
+  const { data: keyGas, refetch: refetchKeyGas } = useBalance({
     address: gameKey ?? undefined,
     chainId: chessContract.chainId,
     query: { enabled: !!gameKey, refetchInterval: POLL_MS * 3 },
@@ -1015,6 +1015,7 @@ export function GameView({
 
           {active && myColor && keyReady && (
             <>
+              {!IS_MAINNET && gameKey && <AutoTopUp gameId={gameId} gameKey={gameKey} gas={keyGas?.value} onFunded={() => void refetchKeyGas()} />}
               {lowMoveGas && (
                 <button className="act" disabled={pending !== null} onClick={() => topUpCall("Top up move gas")}>
                   Move gas is running low - top up
@@ -1179,4 +1180,25 @@ export function GameView({
       )}
     </div>
   );
+}
+
+const AUTO_TOP_UP = parseEther("0.1"); // about 13 moves left: plenty of time before moves stop
+
+/**
+ * Test network: when this player's game key runs low mid-game, the faucet tops it up. No passkey and no
+ * button, so a long game never stops for gas. (On mainnet the player tops up with the button.)
+ */
+function AutoTopUp({ gameId, gameKey, gas, onFunded }: { gameId: bigint; gameKey: `0x${string}`; gas: bigint | undefined; onFunded: () => void }) {
+  const asked = useRef(0);
+  useEffect(() => {
+    if (gas === undefined || gas >= AUTO_TOP_UP || Date.now() - asked.current < 60_000) return;
+    asked.current = Date.now();
+    fetch("/api/drip", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gameKey, gameId: gameId.toString() }) })
+      .then(async (res) => {
+        if (!res.ok) return;
+        if ((await res.json()).funded) setTimeout(onFunded, 1500); // the new MON is spendable a few blocks later
+      })
+      .catch(() => {});
+  }, [gas, gameId, gameKey, onFunded]);
+  return null;
 }

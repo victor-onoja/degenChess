@@ -409,14 +409,14 @@ part("Part 9: wallet and invites");
 await A.page.getByTitle("Add funds or send").click();
 const wallet = A.page.getByRole("dialog");
 await wallet.waitFor();
-await wallet.getByText(/tUSD/).first().waitFor({ timeout: 30000 }).catch(() => {});
+await wallet.getByText(/MON for gas/).waitFor({ timeout: 30000 }).catch(() => {});
 let w = (await wallet.innerText()).replace(/\s+/g, " ");
 const section = async (dialog, name) => {
   const back = dialog.getByRole("button", { name: "Back to your money" });
   if (await back.count()) await back.click();
   await dialog.getByRole("button", { name }).click();
 };
-check("9.1", w.includes("Your money") && !/MON/.test(w) && ["Add funds", "Send", "Invites", "Your limits"].every((t) => w.includes(t)) && !w.includes("Copy address"), `Your money shows the balance and a short menu, no gas (${w})`);
+check("9.1", w.includes("Your money") && /MON for gas/.test(w) && ["Add funds", "Send", "Invites", "Your limits"].every((t) => w.includes(t)) && !w.includes("Copy address"), `Your money shows the balance, MON for gas and a short menu (${w})`);
 await section(wallet, "Add funds");
 check("9.1", (await wallet.getByRole("button", { name: "Copy address" }).count()) === 1 && (await wallet.locator("svg[shape-rendering]").waitFor({ timeout: 10000 }).then(() => true, () => false)), "Add funds opens a QR code and Copy address");
 await section(wallet, "Invites");

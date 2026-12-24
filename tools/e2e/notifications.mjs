@@ -160,19 +160,17 @@ try {
   check((await api(good)).status === 200 && devicesOf(stranger.address).size === 1, "a properly signed sign-up is stored");
   check((await api({ action: "remove", endpoint: subscription.endpoint })).json.topics === null && devicesOf(stranger.address).size === 0, "and removed with its push address");
 
-  step("A player waiting for an opponent switches notifications on");
+  step("Notifications are on from sign-up: the browser asks, and no extra passkey prompt");
   const a = await player(1, { push: true });
   const b = await player(2, { push: true });
   for (const p of [a, b]) await p.page.getByRole("button", { name: /^5 \+ 3/ }).first().click();
   await a.page.getByRole("button", { name: "Find an opponent", exact: true }).click();
   await a.page.waitForURL(/game=\d+/, { timeout: 60000 });
   const gameId = a.page.url().match(/game=(\d+)/)[1];
-  const notify = a.page.getByRole("button", { name: "Notify me when someone sits down" });
-  await notify.waitFor({ timeout: 30000 });
-  await notify.click();
   await a.page.getByText("Notifications are on: we'll tell you when someone sits down.").waitFor({ timeout: 60000 });
+  check((await a.page.getByRole("button", { name: "Notify me when someone sits down" }).count()) === 0, "the waiting screen has nothing to switch on");
   const stored = [...devicesOf(a.address).values()].map((v) => JSON.parse(v));
-  check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.sort().join() === "cups,games", "one tap turns on everything: the device is stored for the player, for games and tournaments");
+  check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.sort().join() === "cups,games", "signing up stored the device for games and tournaments");
 
   step("Someone sits down: the notifier sends an encrypted push");
   const vapid = webpush.generateVAPIDKeys();
@@ -271,10 +269,10 @@ try {
   check(true, "the home page counts down to it");
   await go(b, `/tournaments?t=${t}`);
   await b.page.getByRole("button", { name: /^Join/ }).click();
-  await b.page.getByRole("button", { name: "Remind me before it starts" }).click({ timeout: 60000 });
-  await b.page.getByText("Notifications are on: we'll tell you 30 minutes before, and when it starts.").waitFor({ timeout: 60000 });
+  // B has had them on since sign-up; A turned everything off above, so the button is back for A.
+  await b.page.getByText("Notifications are on: we'll remind you 30, 5 and 1 minute before, and when it starts.").waitFor({ timeout: 60000 });
   await a.page.getByRole("button", { name: "Remind me before it starts" }).click();
-  await a.page.getByText("Notifications are on: we'll remind you 30 minutes before.").waitFor({ timeout: 60000 });
+  await a.page.getByText("Notifications are on: we'll remind you 30, 5 and 1 minute before.").waitFor({ timeout: 60000 });
   check([a, b].every((p) => JSON.parse([...devicesOf(p.address).values()][0]).topics.includes("cups")), "host and player asked for the reminder");
 
   const before = pushes.length;

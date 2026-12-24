@@ -20,7 +20,7 @@ import { parseAbi, parseAbiItem } from "viem";
 import * as webpush from "web-push";
 import { MONAD_MAINNET, MONAD_TESTNET } from "../../src/deployments.ts";
 import { isPushEndpoint, keys } from "../../src/lib/pushShared.ts";
-import { REMIND_SECONDS, startsKey } from "../../src/lib/startTime.ts";
+import { REMIND_AT, REMIND_MIN_PLAYERS, startsKey } from "../../src/lib/startTime.ts";
 import { chessAbi, readGames, STATUS, target } from "../risk/chain.mjs";
 
 const extraAbi = parseAbi([
@@ -78,12 +78,21 @@ export function cupStarted({ id, name }) {
   return { title: `${name} has started`, body: "Your games are ready. Open it and press Play.", url: `/tournaments?t=${id}`, tag: `tournament-${id}` };
 }
 
-/** Remembers one reminder. A start time the host moves is a new one, so its players hear about it. */
-export const reminderKey = ({ id, startsAt }) => `${id}@${startsAt}`;
+/** Remembers one reminder. A start time the host moves is a new one, so its players hear about it again. */
+export const reminderKey = ({ id, startsAt }, lead) => `${id}@${startsAt}@${lead}`;
 
-/** The tournaments due a reminder at `now` (unix seconds): within half an hour of their start, and not reminded about. */
+/**
+ * The reminders due at `now` (unix seconds): for each tournament, the latest of 30, 5 and 1 minute before
+ * its start that has passed, if not sent yet. One at a time: a notifier that was down sends the one that
+ * matters now, not all three.
+ */
 export function dueReminders(now, reminded, starts) {
-  return starts.filter((s) => now >= s.startsAt - REMIND_SECONDS && now < s.startsAt && !reminded.includes(reminderKey(s)));
+  return starts.flatMap((s) => {
+    const passed = REMIND_AT.filter((lead) => now >= s.startsAt - lead);
+    if (now >= s.startsAt || passed.length === 0) return [];
+    const lead = Math.min(...passed);
+    return reminded.includes(reminderKey(s, lead)) ? [] : [{ ...s, lead }];
+  });
 }
 
 /**
@@ -287,9 +296,13 @@ async function main() {
     for (const s of dueReminders(Date.now() / 1000, state.reminded, starts)) {
       const [host, name, , , , , , started, players] = await read(c.tournaments, extraAbi, "get", [BigInt(s.id)]);
       const [, , , , , cancelled] = await read(c.tournaments, extraAbi, "getPrize", [BigInt(s.id)]);
-      state.reminded = [...state.reminded, reminderKey(s)].slice(-500);
+      state.reminded = [...state.reminded, reminderKey(s, s.lead)].slice(-500);
       save(); // before sending: a restart must not remind twice
       if (started || cancelled) continue;
+      if (players.length < REMIND_MIN_PLAYERS) {
+        log(`tournament ${s.id}: ${players.length} player(s), not on yet: no reminder`);
+        continue;
+      }
       const seconds = s.startsAt - Date.now() / 1000;
       const n = await tellPlayers({ players, messageFor: (p) => cupReminder({ id: s.id, name, seconds, host: lower(p) === lower(host) }), ttl: Math.max(60, Math.floor(seconds)) });
       log(`tournament ${s.id}: reminded ${n} device(s)`);

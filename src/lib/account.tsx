@@ -1,3 +1,5 @@
+import { saveDevice, subscribeDevice } from "./pushDevice";
+import { TOPICS } from "./pushShared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -83,8 +85,8 @@ export const publicClient = createPublicClient({ chain: CHAIN, transport: http()
 
 const ADDRESS_HINT = "degenchess.address";
 const SESSION_IDLE_MS = 30 * 60 * 1000;
-const GAME_KEY_GAS_TARGET = parseEther("0.35"); // ~40 moves on Monad testnet
-const LOW_GAS = parseEther("0.5"); // below this, ask the faucet before a money action
+const GAME_KEY_GAS_TARGET = parseEther("0.7"); // ~90 moves on Monad testnet: a long 10 + 5 game is about 45 each
+const LOW_GAS = parseEther("1"); // below this, ask the faucet before a money action (it can fill a game key)
 const SETTLE_BLOCKS = 3n; // Monad checks gas affordability against the balance from 3 blocks back
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -256,6 +258,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const sessions = await createAccount();
       adopt(sessions);
       startWelcome();
+      // Notifications are on by default: the browser asks now, while the rest of the account is set up.
+      const device = subscribeDevice();
       try {
         const fundedAt = await drip(sessions.money.address);
         if (fundedAt !== null) await settle(fundedAt);
@@ -290,6 +294,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             args: [referrer],
           }).catch(() => undefined); // best effort: an invite must never block a sign-up
         }
+        // Signed with the money key still open, so turning them on costs no extra passkey prompt. A browser
+        // question left unanswered doesn't hold up the account: the steps after sign-up offer a button.
+        const sub = await Promise.race([device, sleep(15_000).then(() => null)]);
+        if (sub) await saveDevice(sub, sessions.money.address, (message) => sessions.money.account.signMessage({ message }), [...TOPICS]).catch(() => undefined);
       } finally {
         sessions.money.end();
       }

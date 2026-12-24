@@ -25,7 +25,7 @@ holidays in it.
   group would be 15 games each.
 - Create the tournament from a team account with **no prize pot** (the creator is also a player) and **set its start
   time**, a day ahead if you can. The home page then counts down to it, and everyone who joined and said yes
-  to notifications is reminded 30 minutes before. Share the link on Discord as soon as it exists.
+  to notifications is reminded 30, 5 and 1 minute before (once at least two players are in). Share the link on Discord as soon as it exists.
 - Late? The host can move the start time on the tournament's page; players are reminded again.
 - Stake 1 tUSD, clock 3 + 2 (the form starts on 10 + 5). Press Start when all eight are in: nobody can join after that.
 - **Test MON:** a player uses about 0.3 a game plus 1 at sign-up, and the faucet pays it. Allow about 20 for

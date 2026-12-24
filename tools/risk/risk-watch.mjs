@@ -18,6 +18,7 @@
 //   node tools/risk/risk-watch.mjs penalize <gameId> <cheater>
 //   node tools/risk/risk-watch.mjs policy <tier> <maxStake tokens> <hold hours>   (owner key only)
 //   node tools/risk/risk-watch.mjs anticheat       what the anti-cheat service has said so far
+//   node tools/risk/risk-watch.mjs ratings         every player's rating from our games beside their chess.com one
 //   node tools/risk/risk-watch.mjs replay          run every finished game through it and print; saves nothing
 //
 // Env: RISK_PRIVATE_KEY (the contract's riskOperator; without it the service only reports),
@@ -33,7 +34,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { analyse, connect, describe, isNews, moveLog, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
 import { chessAbi, readChessCom, readClock, readGames, readLimits, readMoves, readSeeds, STATUS, target, toUci } from "./chain.mjs";
 import { openEngine } from "./engine.mjs";
-import { rateGames } from "./ratings.mjs";
+import { describeRating, farAbove, ownRatings, rateGames, SETTLED_DEVIATION } from "./ratings.mjs";
 import { moveTimes } from "./times.mjs";
 import { DEFAULTS, careerVerdict, counts, engineScore, engineVerdict, pairFlags, promotions } from "./signals.mjs";
 
@@ -61,7 +62,7 @@ const gameLink = (id) => `${APP_URL}/?game=${id}`;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function loadState() {
-  const empty = { cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 } };
+  const empty = { cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 }, ratingNotes: {} };
   if (!existsSync(STATE_FILE)) return empty;
   const s = JSON.parse(readFileSync(STATE_FILE, "utf8"));
   s.finished = s.finished.map((g) => ({ ...g, stake: BigInt(g.stake) }));
@@ -138,6 +139,7 @@ async function anticheatPass(state) {
   log(`anti-cheat: ${queue.length} game(s) to check`);
   const seeds = await readSeeds(t, [...new Set(state.finished.flatMap((g) => [g.white, g.black]))]);
   const ratings = rateGames(state.finished, seeds);
+  const own = ownRatings(state.finished, seeds);
   const until = Date.now() + ANTICHEAT_BUDGET;
   for (const g of queue) {
     if (Date.now() > until) break;
@@ -162,7 +164,7 @@ async function anticheatPass(state) {
       const news = isNews(v, state.anticheat.reported[v.player]);
       state.anticheat.reported[v.player] = v.severity; // also when it falls, so a later rise is news again
       if (!news) continue;
-      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE !== "review" }));
+      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE !== "review", rating: describeRating(own.get(v.player.toLowerCase()), seeds.get(v.player.toLowerCase())) }));
       if (ANTICHEAT_MODE === "review" && v.severity >= 2) {
         state.flags.push({ key: `anticheat:${g.id}:${v.player}`, kind: "anticheat", severity: "watch", players: [v.player], gameId: g.id, detail: v.reasons.join("; "), at: new Date().toISOString() });
       }
@@ -269,6 +271,18 @@ async function pass(state, engine) {
 
   // Promotions: everyone with a counted game, minus anyone ever flagged.
   const players = [...new Set(state.finished.flatMap((g) => [g.white.toLowerCase(), g.black.toLowerCase()]))];
+
+  // Ratings from our games alone, until they settle, beside the chess.com rating each player linked.
+  if (fresh.length) {
+    const linked = await readSeeds(t, players);
+    const own = ownRatings(state.finished, linked);
+    for (const p of new Set(fresh.flatMap((g) => [g.white.toLowerCase(), g.black.toLowerCase()]))) log(`rating: ${short(p)} ${describeRating(own.get(p), linked.get(p))}`);
+    for (const [p, r] of own) {
+      if (state.ratingNotes[p] || !farAbove(r, linked.get(p))) continue;
+      state.ratingNotes[p] = new Date().toISOString();
+      await alert(`**Rating check** ${short(p)} plays far above the chess.com rating they linked: ${describeRating(r, linked.get(p))}. Not a flag on its own: look at it with their games (`status ${p}`).`);
+    }
+  }
   if (players.length) {
     const flagged = new Set(state.flags.flatMap((f) => f.players.map((p) => p.toLowerCase())));
     const limits = await readLimits(t, players);
@@ -307,6 +321,10 @@ async function command(cmd, args) {
         payoutHoldHours: hold / 3600,
         frozenUntil: frozen ? new Date(Number(frozen) * 1000).toISOString() : "never",
         engine: state.engine[a.toLowerCase()] ?? null,
+        rating: await (async () => {
+          const linked = await readSeeds(t, [...new Set(state.finished.flatMap((g) => [g.white, g.black]))]);
+          return describeRating(ownRatings(state.finished, linked).get(a.toLowerCase()), linked.get(a.toLowerCase()));
+        })(),
         flags: state.flags.filter((f) => f.players.some((p) => p.toLowerCase() === a.toLowerCase())),
       });
       return;
@@ -321,6 +339,21 @@ async function command(cmd, args) {
       return send("penalize", [BigInt(args[0]), addr(args[1])]);
     case "anticheat":
       return printVerdicts(loadState().anticheat.games);
+    case "ratings": {
+      const state = loadState();
+      const linked = await readSeeds(t, [...new Set(state.finished.flatMap((g) => [g.white, g.black]))]);
+      const own = ownRatings(state.finished, linked);
+      const rows = [...own].sort((a, b) => b[1].rating - a[1].rating).map(([p, r]) => ({
+        player: short(p),
+        "our rating": Math.round(r.rating),
+        "±": Math.round(r.deviation),
+        games: r.games,
+        settled: r.deviation <= SETTLED_DEVIATION ? "yes" : "not yet",
+        "chess.com": linked.get(p) ?? "",
+        gap: linked.get(p) && r.games ? Math.round(r.rating - linked.get(p)) : "",
+      }));
+      return console.table(rows);
+    }
     case "replay": {
       if (!anticheat) throw new Error("set ANTICHEAT_URL and ANTICHEAT_KEY");
       const finished = (await readGames(t)).games.filter((g) => g.status === STATUS.Finished);
