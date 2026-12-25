@@ -17,7 +17,7 @@ audit's findings, and a new "since" list starts.
 
 | # | Contract | Change | Why | Commit |
 | --- | --- | --- | --- | --- |
-| 1 | `PlayerNames` | A name is claimed once and can't be changed (`NameAlreadySet`). The rename path, which freed the old name, is gone. | Opponents, leaderboards and Discord posts can rely on a name meaning the same player. | this commit |
+| 1 | `PlayerNames` | A name is claimed once and can't be changed (`NameAlreadySet`). The rename path, which freed the old name, is gone. | Opponents, leaderboards and Discord posts can rely on a name meaning the same player. | `52c0a99` |
 
 Deployment note: testnet keeps its current `PlayerNames` (the app already offers no rename), so nobody loses
 their name. Mainnet deploys the new one.
