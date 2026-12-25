@@ -29,7 +29,7 @@ async function player(n, phone = false) {
   await page.getByLabel("Username").fill(`q${n}_${Date.now().toString(36).slice(-6)}`);
   await page.getByText("Available").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Play now", exact: true }).first().click();
-  await page.getByText("You're in.").waitFor({ timeout: 60000 });
+  await page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
   return { page, n, phone };
 }
 const shot = (p, name) => (SHOTS ? p.page.screenshot({ path: `${SHOTS}/pair-${name}.png` }) : null);

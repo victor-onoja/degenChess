@@ -42,7 +42,7 @@ async function signUp(page, name) {
   await page.getByLabel("Username").fill(name);
   await page.getByText("Available").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Play now", exact: true }).click();
-  await page.getByText("You're in.").waitFor({ timeout: 60000 });
+  await page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
   await idle(page);
 }
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { CONTRACT_ADDRESS, DISCORD_URL, EXPLORER_URL, IS_MAINNET, MAINNET_LIVE, MAINNET_URL, REFEREE_KIND, TESTNET_URL } from "../config";
+import { CONTRACT_ADDRESS, DISCORD_URL, EXPLORER_URL, IS_MAINNET, MAINNET_LIVE, MAINNET_URL, TESTNET_URL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { useNames } from "../lib/names";
 import { AccountBar } from "../components/AccountBar";
@@ -50,7 +50,7 @@ function FreshStart() {
 
 const Home: NextPage = () => {
   const router = useRouter();
-  const { address, unlocked, returning, busy, onboarding, signOut } = useDegenAccount();
+  const { address, unlocked, returning, busy, signOut } = useDegenAccount();
   const { nameOf } = useNames([address]);
   const lockedName = nameOf(address);
   const hasAccount = address !== null || returning;
@@ -129,19 +129,11 @@ const Home: NextPage = () => {
         <section id="yard" className="scroll-mt-6 pt-16">
           {hasAccount && !IS_MAINNET && <FreshStart />}
           {hasAccount && <NextUp className="mb-8" />}
-          {onboarding && (
-            <p className="mt-6 max-w-xl font-bold">
-              You&apos;re in. 1 passkey tap, {onboarding.seconds.toFixed(1)}s to your first transaction on Monad. No seed phrase,
-              no extension.
-            </p>
+          {CONTRACT_ADDRESS ? (
+            <Yard onOpenGame={openGame} />
+          ) : (
+            <p>No contract configured. Set NEXT_PUBLIC_CONTRACT_ADDRESS in .env.local (see README).</p>
           )}
-          <div className={onboarding ? "mt-9" : ""}>
-            {CONTRACT_ADDRESS ? (
-              <Yard onOpenGame={openGame} />
-            ) : (
-              <p>No contract configured. Set NEXT_PUBLIC_CONTRACT_ADDRESS in .env.local (see README).</p>
-            )}
-          </div>
         </section>
 
         <section className="max-w-3xl pt-24">
@@ -162,15 +154,6 @@ const Home: NextPage = () => {
                 <span className="mark" style={{ ["--mark" as string]: "url(/brand/monad.svg)", width: "6.05em" }} />
               </a>
             </span>
-            {REFEREE_KIND === "chainlink" && (
-              <span>
-                Refereed by{" "}
-                <a href="https://chain.link/chainlink-runtime-environment" target="_blank" rel="noreferrer" aria-label="Chainlink CRE">
-                  <span className="mark" style={{ ["--mark" as string]: "url(/brand/chainlink-mark.svg)", width: "1.15em" }} />
-                  Chainlink CRE
-                </a>
-              </span>
-            )}
             <span>
               Ratings from{" "}
               <a href="https://www.chess.com" target="_blank" rel="noreferrer" aria-label="Chess.com">

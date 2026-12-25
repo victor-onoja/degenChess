@@ -47,7 +47,7 @@ await p.getByText("Available").waitFor({ timeout: 20000 });
 await first.getByLabel("Username").fill(taken);
 await first.getByText("Available").waitFor({ timeout: 20000 });
 await play(first).click();
-await first.getByText("You're in.").waitFor({ timeout: 60000 });
+await first.getByText("Creating your account: done").waitFor({ timeout: 60000 });
 await first.locator("header").getByText(taken, { exact: true }).waitFor({ timeout: 30000 });
 check(true, `first player signed up as ${taken}`);
 
@@ -72,7 +72,7 @@ check((await first.getByRole("dialog").count()) === 0, "once finished, they don'
 // The name was free when the second player typed it and gone by the time they signed up: they choose
 // another before anything else on the page can be used.
 await play(p).click();
-await p.getByText("You're in.").waitFor({ timeout: 60000 });
+await p.getByText("Creating your account: done").waitFor({ timeout: 60000 });
 const gate = p.getByRole("dialog", { name: "Choose a username" });
 await gate.waitFor({ timeout: 30000 });
 await p.keyboard.press("Escape");

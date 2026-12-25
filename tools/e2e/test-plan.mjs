@@ -176,10 +176,14 @@ check("1.3", (await A.page.getByRole("heading", { name: /^Play\b/ }).count()) ==
 for (const h of ["Leaderboard", "Tournaments"]) {
   check("1.3", (await A.page.getByRole("heading", { name: h }).count()) > 0, `the page has a "${h}" section`);
 }
+await A.page.getByRole("button", { name: "About your passkey" }).click();
+await see("1.3", A, "One tap with Face ID or a fingerprint. Opponents see your username, never your address.", { label: "the passkey line sits behind the i beside Sign in" });
+await A.page.keyboard.press("Escape");
 await A.page.getByLabel("Username").fill(alice);
 await see("1.4", A, "Available. It's yours if you want it.");
 await press(A, "Play now");
-await see("1.6", A, /You're in\. 1 passkey tap, [\d.]+s to your first transaction on Monad\./, { timeout: 60000, label: "A sees the You're in message with the seconds" });
+await see("1.6", A, "Creating your account: done", { timeout: 60000, label: "the account is made" });
+check("1.6", (await A.page.getByText(/passkey tap|One tap with Face ID/).count()) === 0, "no passkey-tap line on the page (it sits behind the i)");
 await idle(A);
 // The name and the balance arrive a moment after the account (read from the chain).
 await A.page.locator("header").getByText(alice, { exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
@@ -195,11 +199,11 @@ await B.page.getByLabel("Username").fill("");
 await press(B, "Play now");
 await see("1.9", B, "Pick a username first: 3 to 16 letters, numbers or _.");
 await B.page.waitForTimeout(1000);
-check("1.9", (await B.page.getByText("You're in.").count()) === 0 && (await button(B, "Play now").count()) === 1, "no account is made without a username");
+check("1.9", (await B.page.getByText("Creating your account").count()) === 0 && (await button(B, "Play now").count()) === 1, "no account is made without a username");
 await B.page.getByLabel("Username").fill(bob);
 await B.page.getByText("Available").waitFor({ timeout: 20000 });
 await press(B, "Play now");
-await see("1.10", B, "You're in.", { timeout: 60000 });
+await see("1.10", B, "Creating your account: done", { timeout: 60000 });
 check("1.10", await B.page.locator("header").getByText(bob, { exact: true }).waitFor({ timeout: 60000 }).then(() => true, () => false), "the header shows the name");
 await idle(B);
 
@@ -449,7 +453,7 @@ await C.page.goto(`${APP}/?ref=${alice}`);
 await C.page.getByLabel("Username").fill(cara);
 await C.page.getByText("Available").waitFor({ timeout: 20000 });
 await press(C, "Play now");
-await see("9.5", C, "You're in.", { timeout: 60000 });
+await see("9.5", C, "Creating your account: done", { timeout: 60000 });
 await idle(C);
 g = await createGame(B);
 await go(C, g.url);
@@ -648,6 +652,7 @@ await W.page.goto(`${APP}/sounds`);
 check("11.2", (await W.page.getByRole("button", { name: "Play", exact: true }).count()) > 30, "the sound check lists every voice line and effect");
 await W.page.goto(`${APP}/credits`);
 const credits = await text(W);
+check("11.3", !/Chainlink/i.test(credits), "credits have no Chainlink mark");
 check("11.3", /Music/.test(credits) && /Public domain|CC0|CC BY/.test(credits), "credits list the music and its licences");
 check("11.4", (await button(A, "Mute").count()) + (await button(A, "Unmute").count()) >= 0, "(mute is checked by ear)");
 await go(A, "/");

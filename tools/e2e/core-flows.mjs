@@ -54,7 +54,7 @@ async function signUp(p) {
   await p.page.getByLabel("Username").fill(`c_${Math.random().toString(36).slice(2, 9)}`);
   await p.page.getByText("Available").waitFor({ timeout: 20000 });
   await click(p, "Play now");
-  await p.page.getByText("You're in.").waitFor({ timeout: 60000 });
+  await p.page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
 }
 async function createGame(p, clock = "5 + 3", side = "White") {
   await go(p, "/");

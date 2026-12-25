@@ -137,7 +137,7 @@ async function player(n, { push = false } = {}) {
   await page.getByLabel("Username").fill(`n${n}_${Date.now().toString(36).slice(-6)}`);
   await page.getByText("Available").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Play now", exact: true }).first().click();
-  await page.getByText("You're in.").waitFor({ timeout: 60000 });
+  await page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
   const address = await page.evaluate(() => localStorage.getItem("degenchess.address"));
   return { page, cdp, n, address };
 }

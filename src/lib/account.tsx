@@ -59,8 +59,6 @@ interface AccountContext {
   returning: boolean;
   /** Label of the action in flight, if any. */
   busy: string | null;
-  /** Set after sign-up: how long it took to reach the first confirmed transaction. */
-  onboarding: { seconds: number } | null;
   /** Creates the passkey account and claims `name` as its username, in the same ceremony. */
   signUp: (name: string) => Promise<void>;
   unlock: () => Promise<boolean>;
@@ -189,7 +187,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [unlocked, setUnlocked] = useState(false);
   const [returning, setReturning] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [onboarding, setOnboarding] = useState<{ seconds: number } | null>(null);
   const game = useRef<KeySession | null>(null);
   const lastActivity = useRef(Date.now());
 
@@ -258,7 +255,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(async (name: string) => {
-    const started = Date.now();
     await track("Creating your account", async () => {
       const sessions = await createAccount();
       adopt(sessions);
@@ -279,7 +275,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
             args: [CONTRACT_ADDRESS, maxUint256],
           });
         }
-        setOnboarding({ seconds: (Date.now() - started) / 1000 });
         if (name && NAMES_ADDRESS && gas > 0n) {
           // A name taken in the meantime shouldn't fail the whole sign-up: the app asks for another before they play.
           await write(sessions.money.account, {
@@ -325,7 +320,6 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     setAddress(null);
     setGameKey(null);
     setReturning(false);
-    setOnboarding(null);
     forgetCredentialHint();
     try {
       localStorage.removeItem(ADDRESS_HINT);
@@ -413,8 +407,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ address, gameKey, unlocked, returning, busy, onboarding, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp }),
-    [address, gameKey, unlocked, returning, busy, onboarding, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp]
+    () => ({ address, gameKey, unlocked, returning, busy, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp }),
+    [address, gameKey, unlocked, returning, busy, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

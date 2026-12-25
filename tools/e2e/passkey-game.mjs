@@ -86,8 +86,7 @@ const username = `bull_${Date.now().toString(36).slice(-6)}`;
 await p1.page.getByLabel("Username").fill(username);
 await p1.page.getByText("Available").waitFor({ timeout: 20000 });
 await click(p1, "Play now");
-await p1.page.getByText("You're in.").waitFor({ timeout: 60000 });
-console.log("  " + (await p1.page.getByText("You're in.").innerText()));
+await p1.page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
 // Some authenticators (incl. Chrome's virtual one) need a follow-up assertion to evaluate PRF at
 // creation; providers that return it during creation make sign-up a single prompt. Count from here.
 const base1 = await p1.prompts();
@@ -105,7 +104,7 @@ step("P2 signs up and joins from the lobby");
 await p2.page.getByLabel("Username").fill(`bear_${Date.now().toString(36).slice(-6)}`);
 await p2.page.getByText("Available").waitFor({ timeout: 20000 });
 await click(p2, "Play now");
-await p2.page.getByText("You're in.").waitFor({ timeout: 60000 });
+await p2.page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
 const base2 = await p2.prompts();
 await p2.page.getByRole("button", { name: "Join" }).first().click();
 await click(p2, /^Join as Black/);

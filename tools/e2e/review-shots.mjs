@@ -41,7 +41,7 @@ for (const [label, viewport] of [
   await page.getByLabel("Username").fill(`shot_${Date.now().toString(36).slice(-5)}`);
   await page.getByText("Available").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Play now", exact: true }).click();
-  await page.getByText("You're in.").waitFor({ timeout: 60000 });
+  await page.getByText("Creating your account: done").waitFor({ timeout: 60000 });
   await page.waitForTimeout(3000);
   await page.screenshot({ path: `${DIR}/mobile-signed-in.png`, fullPage: true });
   await page.getByRole("button", { name: "Lock", exact: true }).click();

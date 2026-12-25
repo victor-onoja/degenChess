@@ -49,7 +49,7 @@ try {
   await p.getByLabel("Username").fill(name);
   await p.getByText("Available").waitFor({ timeout: 20000 });
   await p.getByRole("button", { name: "Play now", exact: true }).click();
-  await p.getByText("You're in.").waitFor({ timeout: 60000 });
+  await p.getByText("Creating your account: done").waitFor({ timeout: 60000 });
   await idle(p);
 
   await p.getByTitle("Add funds or send").click();

@@ -35,7 +35,7 @@ Phone (Player A), signed out
 - [ ] 1.3 Scroll down: **Play** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard** and **Tournaments**; a line reading "Built on Monad" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
 - [ ] 1.4 In the name box type `t_alice`. Under it: "Available. It's yours if you want it."
 - [ ] 1.5 Tap **Play now**. One Face ID or fingerprint prompt (some phones ask a second time, straight after). No wallet app, no seed phrase.
-- [ ] 1.6 A message appears: "You're in. 1 passkey tap, N s to your first transaction on Monad." Note the number of seconds: ______
+- [ ] 1.6 A "Creating your account: done" message appears, and the Welcome panel opens. The page has no "You're in" line, and the passkey explanation sits behind the **i** beside **Sign in**.
 - [ ] 1.7 The header shows only the eyes, **t_alice**, **100 tUSD** and a lock button, all on one line. A fourth tab, **Yours**, appears in the board list.
 
 Laptop (Player B), signed out
