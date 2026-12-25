@@ -69,8 +69,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
             url: host ? `${host.startsWith("localhost") ? "http" : "https"}://${host}/?game=${raw}` : undefined,
             color: result === 3 ? 0xf1e9d6 : 0x8b6cf6,
             fields: [
-              { name: "Stake", value: `${money(stake)} ${TOKEN_SYMBOL} each`, inline: true },
-              { name: "Paid out", value: `White ${money(whitePayout)} · Black ${money(blackPayout)}`, inline: true },
+              // A no-stake tournament game (the contract's smallest stake, NO_STAKE in lib/tournaments) has no money to report.
+              ...(stake <= 39n
+                ? [{ name: "Stake", value: "none (tournament game)", inline: true }]
+                : [
+                    { name: "Stake", value: `${money(stake)} ${TOKEN_SYMBOL} each`, inline: true },
+                    { name: "Paid out", value: `White ${money(whitePayout)} · Black ${money(blackPayout)}`, inline: true },
+                  ]),
               { name: "Moves", value: String(moves), inline: true },
             ],
             timestamp: new Date().toISOString(),

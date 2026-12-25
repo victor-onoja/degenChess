@@ -3,7 +3,8 @@ pragma solidity ^0.8.24;
 
 /// @title PlayerNames
 /// @notice Unique usernames for player addresses. Independent of any one game contract, so names
-///         survive redeployments and can be shared by other games.
+///         survive redeployments and can be shared by other games. A name is for good once claimed:
+///         opponents, leaderboards and Discord posts can rely on it meaning the same player.
 contract PlayerNames {
     mapping(address => string) public nameOf;
     mapping(bytes32 => address) public ownerOfName;
@@ -12,10 +13,12 @@ contract PlayerNames {
 
     error InvalidName();
     error NameTaken();
+    error NameAlreadySet();
 
-    /// @notice Claim or change your name: 3-16 characters from a-z, 0-9 and underscore.
+    /// @notice Claim your name, once: 3-16 characters from a-z, 0-9 and underscore.
     ///         Lowercase only, so "Victor" and "victor" can't both exist.
     function setName(string calldata _name) external {
+        if (bytes(nameOf[msg.sender]).length != 0) revert NameAlreadySet();
         bytes memory b = bytes(_name);
         if (b.length < 3 || b.length > 16) revert InvalidName();
         for (uint256 i = 0; i < b.length; i++) {
@@ -24,11 +27,8 @@ contract PlayerNames {
             if (!ok) revert InvalidName();
         }
         bytes32 key = keccak256(b);
-        address holder = ownerOfName[key];
-        if (holder != address(0) && holder != msg.sender) revert NameTaken();
+        if (ownerOfName[key] != address(0)) revert NameTaken();
 
-        bytes memory old = bytes(nameOf[msg.sender]);
-        if (old.length != 0) delete ownerOfName[keccak256(old)];
         ownerOfName[key] = msg.sender;
         nameOf[msg.sender] = _name;
         emit NameSet(msg.sender, _name);

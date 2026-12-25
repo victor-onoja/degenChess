@@ -1,0 +1,60 @@
+# Audit log
+
+What each audit covered, and everything that has changed since, so the next one starts from a clear list.
+
+**How it is kept.** Any change to a contract gets a line here in the same commit. So does any app or server
+change that handles keys, moves money, or acts with a privileged key (the referee, the risk service, the
+faucet). When an audit starts, its "since" list is what we send. When it ends, the list moves under that
+audit's findings, and a new "since" list starts.
+
+## Audit 1: pre-mainnet (December 2026)
+
+- **Scope:** `DegenChess.sol`, `Tournaments.sol`, `PlayerNames.sol` at v12. Brief: `docs/AUDIT.md`.
+- **Commit sent:** `2c94b15` (sent 14 December 2026; the first message pointed at `7bdbacb`).
+- **Status:** in progress. The auditor estimated about two weeks from 17 December.
+
+### Contract changes since 2c94b15: send these before the audit closes
+
+| # | Contract | Change | Why | Commit |
+| --- | --- | --- | --- | --- |
+| 1 | `PlayerNames` | A name is claimed once and can't be changed (`NameAlreadySet`). The rename path, which freed the old name, is gone. | Opponents, leaderboards and Discord posts can rely on a name meaning the same player. | this commit |
+
+Deployment note: testnet keeps its current `PlayerNames` (the app already offers no rename), so nobody loses
+their name. Mainnet deploys the new one.
+
+### Decided not to change for this audit
+
+- **A true zero stake.** "No stake" tournaments use the smallest stake the game contract already accepts
+  (39 units, `NO_STAKE` in `src/lib/tournaments.ts`), and the app leaves those amounts off the page. Allowing 0
+  would touch the stake, payout and fee code in `DegenChess` and `Tournaments` for no visible gain.
+- **Chainlink.** The referee stays our own server calling `arbitrate`. `ChessReferee` and `ChessRatings` are not
+  deployed on mainnet.
+
+### App and server changes since 2c94b15, for information
+
+None of these changes a contract. They matter to a reviewer because they touch keys, money or privileged
+services.
+
+| Area | Change | Commit |
+| --- | --- | --- |
+| Notifications | Push sign-ups (`/api/push`), signed by the money key; at sign-up the consent is signed inside the same passkey prompt. | `f40d251`, `585f652` |
+| Tournament start times | `/api/starts`: the host signs a start time with the money key; the server checks the host on-chain and stores it off-chain (Upstash). Holds no money. | `4aaa3f2` |
+| Faucet (testnet only) | `/api/drip` can top up a game key mid-game: only a key registered to an active game, only below 0.1 MON, at most 4 times a game, once a minute. | `585f652` |
+| Game key gas | The game key is funded to 0.7 MON when a game is created or joined (was 0.35). | `585f652` |
+| Claiming on time | When the game key can't pay the gas, the claim is sent from the money key (passkey prompt). Same contract call. | `680fde9` |
+| No-stake tournaments | "None" stake per game creates tournaments with the 39-unit stake; refused in the app without a prize pot. | `680fde9` |
+| Usernames | The app no longer offers a rename (the contract change is #1 above). | `680fde9` |
+| Risk service | Logs every move and each player's rating (chess.com when linked, else from games here); still trial mode, so it never freezes from the anti-cheat. | `bf7ea7a`, `a3ce8ad` |
+
+## Next audit (after launch): candidates
+
+Collected from `docs/AUDIT.md` and our own decisions. Add new items as they come up; each needs a decision
+before it is built.
+
+1. **Tournament seats on-chain:** an invited opponent on `createGame`, so only the right player can join a
+   tournament game (today the app enforces it; a direct contract call can still take the seat).
+2. **Random sides:** a commit-reveal or VRF for coin-flip games (`prevrandao` is predictable to some).
+3. **Referee liveness:** a short challenge window on timeout claims, or on-chain checks for mate and
+   stalemate, so a stalemate while the referee is down can't become a win on time.
+4. **Penalties and tournament prizes:** whether `penalize` should reach prizes credited in `Tournaments`.
+5. **A true zero stake**, if no-stake tournaments turn out to need it.

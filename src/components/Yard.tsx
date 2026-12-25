@@ -14,7 +14,7 @@ import { Rated } from "./Rated";
 import { withApproval } from "../lib/stake";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { markSeeking, openSeeks, useSeeks } from "../lib/seek";
-import { type ListedTournament, tournamentSeat, useTournamentList } from "../lib/tournaments";
+import { type ListedTournament, noStake, tournamentSeat, useTournamentList } from "../lib/tournaments";
 import { useWatcherCounts } from "../lib/watchers";
 import { Icon } from "./Icon";
 import { Info } from "./Info";
@@ -251,15 +251,15 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
     const result = g.result === Result.Draw ? "drawn" : g.result === Result.WhiteWins ? "White won" : "Black won";
     const seat = ["plays White", "plays Black", "side by coin flip"][g.creatorSide] ?? "plays White";
     const who = isOpen ? `${label(g.white)} is waiting, ${seat}` : `${label(g.white)} v ${label(g.black)}`;
-    const stake = `${formatToken(g.stake)} ${TOKEN_SYMBOL}`;
+    const stake = noStake(g.stake) ? "no stake" : `${formatToken(g.stake)} ${TOKEN_SYMBOL}`;
     const winner = g.result === Result.WhiteWins ? g.white : g.black;
     const loser = g.result === Result.WhiteWins ? g.black : g.white;
     const pitch = isOpen
       ? sameAddress(g.white, me)
-        ? `Play me at chess for ${stake} on Away Chess. Every piece you take pays.`
-        : `${label(g.white)} wants a ${stake} game of chess on Away Chess. Every piece you take pays.`
+        ? `Play me at chess for ${stake} on Away Chess.${noStake(g.stake) ? "" : " Every piece you take pays."}`
+        : `${label(g.white)} wants a ${stake} game of chess on Away Chess.${noStake(g.stake) ? "" : " Every piece you take pays."}`
       : isLive
-        ? `${label(g.white)} v ${label(g.black)}, live for ${stake} on Away Chess. Every capture pays.`
+        ? `${label(g.white)} v ${label(g.black)}, live for ${stake} on Away Chess.${noStake(g.stake) ? "" : " Every capture pays."}`
         : g.result === Result.Draw
           ? `${label(g.white)} and ${label(g.black)} drew a ${stake} game on Away Chess.`
           : `${label(winner)} beat ${label(loser)} for ${stake} on Away Chess. See how.`;
@@ -269,9 +269,7 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
         <MiniBoard rows={isOpen ? (WAITING[g.creatorSide] ?? WAITING[0]) : (positions.get(g.id.toString()) ?? START)} waiting={isOpen} />
         <span className="mt-3 flex items-baseline justify-between gap-2">
           <span className="min-w-0 truncate font-bold">
-            <span className="amount">
-              {formatToken(g.stake)} {TOKEN_SYMBOL}
-            </span>{" "}
+            {noStake(g.stake) ? "No stake" : <span className="amount">{stake}</span>}{" "}
             <span className="soft font-medium">{g.clock === "No clock" ? "no clock" : g.clock}</span>
           </span>
           <span className="link shrink-0 text-sm">{action}</span>
@@ -327,9 +325,7 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
             <div className="flex flex-wrap gap-2">
               {seeks.slice(0, 6).map((g) => (
                 <button key={g.id.toString()} className="ghost" onClick={() => onOpenGame(g.id)}>
-                  <span className="amount">
-                    {formatToken(g.stake)} {TOKEN_SYMBOL}
-                  </span>
+                  <span className="amount">{noStake(g.stake) ? "No stake" : `${formatToken(g.stake)} ${TOKEN_SYMBOL}`}</span>
                   <span>{g.clock === "No clock" ? "no clock" : g.clock}</span>
                   <span className="soft font-medium">{label(g.white)}</span>
                 </button>

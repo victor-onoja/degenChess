@@ -28,7 +28,7 @@ import { PieceIcon } from "./PieceIcon";
 import { usePieceSet } from "../lib/pieceSet";
 import { say, useVoices } from "../lib/voices";
 import { nextTrack, useMusic } from "../lib/music";
-import { tournamentSeat, useTournamentList } from "../lib/tournaments";
+import { noStake, tournamentSeat, useTournamentList } from "../lib/tournaments";
 import { useRatings } from "../lib/ratings";
 import { Rated } from "./Rated";
 import { useWatchers } from "../lib/watchers";
@@ -542,14 +542,16 @@ export function GameView({
   }
 
   // What a shared link says, depending on where the game is.
-  const stakeText = `${formatToken(info.stake)} ${TOKEN_SYMBOL}`;
+  // A no-stake tournament game carries the contract's smallest stake; its tiny amounts are left off the page.
+  const free = noStake(info.stake);
+  const stakeText = free ? "no stake" : `${formatToken(info.stake)} ${TOKEN_SYMBOL}`;
   const sharePitch =
     info.status === Status.Open
       ? myColor === "w"
-        ? `Play me at chess for ${stakeText} on Away Chess. Every piece you take pays.`
-        : `${label(info.white)} wants a ${stakeText} game of chess on Away Chess. Every piece you take pays.`
+        ? `Play me at chess for ${stakeText} on Away Chess.${free ? "" : " Every piece you take pays."}`
+        : `${label(info.white)} wants a ${stakeText} game of chess on Away Chess.${free ? "" : " Every piece you take pays."}`
       : info.status === Status.Active
-        ? `${label(info.white)} v ${label(info.black)}, live for ${stakeText} on Away Chess. Every capture pays.`
+        ? `${label(info.white)} v ${label(info.black)}, live for ${stakeText} on Away Chess.${free ? "" : " Every capture pays."}`
         : info.result === Result.Draw
           ? `${label(info.white)} and ${label(info.black)} drew a ${stakeText} game on Away Chess.`
           : `${label(info.result === Result.WhiteWins ? info.white : info.black)} beat ${label(info.result === Result.WhiteWins ? info.black : info.white)} for ${stakeText} on Away Chess. See how.`;
@@ -580,9 +582,11 @@ export function GameView({
             {myColor === color ? " (you)" : ""}
             {addr !== ZERO_ADDRESS && <Rated rating={ratingOf(addr)} />}
           </div>
-          <div className="amount text-lg leading-tight">
-            {formatToken(balance)} <span className="text-xs font-medium">{TOKEN_SYMBOL}</span>
-          </div>
+          {!free && (
+            <div className="amount text-lg leading-tight">
+              {formatToken(balance)} <span className="text-xs font-medium">{TOKEN_SYMBOL}</span>
+            </div>
+          )}
           {clockOn && info.status !== Status.Open && (
             <div className="text-sm font-bold" style={onMove && clockLeft[color] < 20 ? { color: "var(--alert)" } : undefined}>
               {formatClock(clockLeft[color])}
@@ -669,7 +673,7 @@ export function GameView({
           onMove={handleMove}
           premove={premove}
           onPremoveCancel={() => setPremove(null)}
-          captureLabel={(kind: PieceSymbol) => `+${formatToken(pieceValue(kind))} ${TOKEN_SYMBOL}`}
+          captureLabel={free ? undefined : (kind: PieceSymbol) => `+${formatToken(pieceValue(kind))} ${TOKEN_SYMBOL}`}
         />
       )}
 
@@ -760,7 +764,7 @@ export function GameView({
             <div className="flex items-center gap-2 text-sm font-bold">
               <span className={`flex items-center gap-1.5 ${active && turn === "w" ? "on-move" : ""}`}>
                 <PieceIcon kind="k" color="w" className="h-6 w-6" />
-                <span className="amount">{formatToken(info.whiteBalance)}</span>
+                {!free && <span className="amount">{formatToken(info.whiteBalance)}</span>}
                 {myColor === "w" ? " (you)" : ""}
                 {clockOn && active ? ` ${formatClock(clockLeft.w)}` : ""}
               </span>
@@ -770,7 +774,7 @@ export function GameView({
               <span className={`flex items-center gap-1.5 ${active && turn === "b" ? "on-move" : ""}`}>
                 {clockOn && active ? `${formatClock(clockLeft.b)} ` : ""}
                 {myColor === "b" ? "(you) " : ""}
-                <span className="amount">{formatToken(info.blackBalance)}</span>
+                {!free && <span className="amount">{formatToken(info.blackBalance)}</span>}
                 <PieceIcon kind="k" color="b" className="h-6 w-6" />
               </span>
             </div>
@@ -780,7 +784,7 @@ export function GameView({
                 {plate("w")}
                 <div className="shrink-0 px-1 text-center text-[11px] leading-tight opacity-75">
                   <div>Game #{gameId.toString()}</div>
-                  <div>{formatToken(info.stake)} each</div>
+                  <div>{free ? "No stake" : `${formatToken(info.stake)} each`}</div>
                 </div>
                 {plate("b")}
               </div>
@@ -840,7 +844,7 @@ export function GameView({
                 onMove={handleMove}
                 premove={premove}
                 onPremoveCancel={() => setPremove(null)}
-                captureLabel={(kind: PieceSymbol) => `+${formatToken(pieceValue(kind))} ${TOKEN_SYMBOL}`}
+                captureLabel={free ? undefined : (kind: PieceSymbol) => `+${formatToken(pieceValue(kind))} ${TOKEN_SYMBOL}`}
               />
             </div>
           </div>
@@ -933,9 +937,11 @@ export function GameView({
               <div key={c} className={`flex min-w-0 flex-col gap-0.5 ${c === "b" ? "items-end text-right" : ""}`}>
                 <span>
                   <span className="soft">{c === "w" ? "White" : "Black"} took</span>{" "}
-                  <span className="amount">
-                    +{formatToken(captures[c].reduce((sum, p) => sum + pieceValue(p), 0n))} {TOKEN_SYMBOL}
-                  </span>
+                  {!free && (
+                    <span className="amount">
+                      +{formatToken(captures[c].reduce((sum, p) => sum + pieceValue(p), 0n))} {TOKEN_SYMBOL}
+                    </span>
+                  )}
                 </span>
                 {captures[c].length > 0 && (
                   <span className={`flex min-w-0 flex-wrap ${c === "b" ? "justify-end" : ""}`}>
@@ -999,7 +1005,7 @@ export function GameView({
               className="act"
               disabled={!hasAccount || pending !== null || stakingAllowed !== true}
               onClick={() =>
-                sendMoney(`Stake ${formatToken(info.stake)} ${TOKEN_SYMBOL} & join`, async (id) =>
+                sendMoney(free ? "Join" : `Stake ${formatToken(info.stake)} ${TOKEN_SYMBOL} & join`, async (id) =>
                   withApproval(id.address, info.stake, {
                     ...chessContract,
                     functionName: "joinGame",
@@ -1010,7 +1016,7 @@ export function GameView({
               }
             >
               {pending ??
-                `${["Join as Black", "Join as White", "Join, coin flip for sides"][Number(creatorSide ?? 0)] ?? "Join as Black"} (${formatToken(info.stake)} ${TOKEN_SYMBOL})`}
+                `${["Join as Black", "Join as White", "Join, coin flip for sides"][Number(creatorSide ?? 0)] ?? "Join as Black"}${free ? "" : ` (${formatToken(info.stake)} ${TOKEN_SYMBOL})`}`}
             </button>
           )}
           {info.status === Status.Open && myColor === null && !notMySeat && gameFee !== undefined && (
@@ -1120,7 +1126,8 @@ export function GameView({
               </p>
               <GameReview history={history} />
               <ShareButton gameId={gameId} text={sharePitch} label="Share this game" className="ghost w-full" />
-              {myColor && (
+              {/* A no-stake game leaves dust worth less than the gas to withdraw it: no button. */}
+              {myColor && !free && (
                 <button
                   className="act"
                   disabled={pending !== null || alreadyWithdrawn || myBalance === 0n || holdLeft > 0}
@@ -1135,7 +1142,7 @@ export function GameView({
                         : `Withdraw ${formatToken(myBalance)} ${TOKEN_SYMBOL}`}
                 </button>
               )}
-              {myColor && !alreadyWithdrawn && myBalance > 0n && holdLeft > 0 && (
+              {myColor && !free && !alreadyWithdrawn && myBalance > 0n && holdLeft > 0 && (
                 <p className="soft text-center text-xs">
                   {frozen ? (
                     "Your account is paused while a game is reviewed. It reopens automatically."

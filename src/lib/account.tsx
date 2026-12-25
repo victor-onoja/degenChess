@@ -107,6 +107,8 @@ const CONTRACT_ERRORS: Record<string, string> = {
   NotYourTurn: "it is not your turn",
   TimeExpired: "your clock has run out",
   WrongStatus: "this game has moved on. Refresh and try again",
+  NameTaken: "someone already has that username",
+  NameAlreadySet: "your username is already set, and it can't be changed",
 };
 
 export function shortError(e: unknown): string {

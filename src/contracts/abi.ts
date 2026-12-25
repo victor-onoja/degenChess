@@ -2089,6 +2089,11 @@ export const playerNamesAbi = [
   },
   {
     "inputs": [],
+    "name": "NameAlreadySet",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "NameTaken",
     "type": "error"
   },

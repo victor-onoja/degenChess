@@ -1,7 +1,7 @@
 const { expect } = require("chai");
 const hre = require("hardhat");
 const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox-viem/network-helpers");
-const { parseUnits, parseEther, getAddress, zeroAddress } = require("viem");
+const { parseUnits, parseEther, getAddress, zeroAddress, keccak256, toHex } = require("viem");
 const { Chess } = require("chess.js");
 
 const usd = (n) => parseUnits(String(n), 6);
@@ -1153,7 +1153,7 @@ describe("DegenChess", () => {
   });
 
   describe("player names", () => {
-    it("claims unique lowercase names and lets a player rename", async () => {
+    it("claims unique lowercase names, each for good", async () => {
       const [, alice, bob] = await hre.viem.getWalletClients();
       const names = await hre.viem.deployContract("PlayerNames");
       const as = (w) => ({ account: w.account });
@@ -1163,12 +1163,14 @@ describe("DegenChess", () => {
       for (const bad of ["ab", "Magnus", "has space", "waytoolongforausername", "emoji🙂"]) {
         await expect(names.write.setName([bad], as(bob))).to.be.rejectedWith("InvalidName");
       }
-      // Renaming frees the old name.
-      await names.write.setName(["hikaru"], as(alice));
-      await names.write.setName(["magnus_99"], as(bob));
+      // A name can't be changed, not even to itself, and the old one is never freed for someone else.
+      await expect(names.write.setName(["hikaru"], as(alice))).to.be.rejectedWith("NameAlreadySet");
+      await expect(names.write.setName(["magnus_99"], as(alice))).to.be.rejectedWith("NameAlreadySet");
+      await names.write.setName(["hikaru"], as(bob));
+      expect(await names.read.ownerOfName([keccak256(toHex("magnus_99"))])).to.equal(getAddress(alice.account.address));
       expect(await names.read.namesOf([[alice.account.address, bob.account.address, names.address]])).to.deep.equal([
-        "hikaru",
         "magnus_99",
+        "hikaru",
         "",
       ]);
     });

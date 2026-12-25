@@ -2,6 +2,8 @@
 
 Thanks for looking at this. This page tells you what to review, what the contract is meant to guarantee, and what we already know is weak, so you can spend your time on what we don't know.
 
+**Changes since the commit you were sent** (`2c94b15`) are listed in `docs/AUDIT-LOG.md`.
+
 ## Start here: the pre-mainnet audit (December 2026)
 
 We are launching on Monad mainnet with USDC, capped: $10 a game for new accounts and 5,000 USDC in the contract at
