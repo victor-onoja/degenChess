@@ -114,15 +114,18 @@ export function shortError(e: unknown): string {
     const reverted = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     const name = reverted?.data?.errorName;
     if (name && CONTRACT_ERRORS[name]) return CONTRACT_ERRORS[name];
-    // Monad reports balance problems as a generic "invalid parameters" RPC error; the detail says why.
-    if (/insufficient balance|reserve balance/i.test(e.details ?? "")) return "not enough MON for gas yet - try again in a moment";
+    // Monad reports balance problems as a generic "invalid parameters" RPC error; the detail says why. viem
+    // has its own words for the same thing when it checks the balance first.
+    if (lowGas(e)) return "not enough MON for gas yet - try again in a moment";
     return e.shortMessage.split("\n")[0];
   }
   return e instanceof Error ? e.message : String(e);
 }
 
-const isLaggedBalance = (e: unknown) =>
-  e instanceof BaseError && /insufficient balance|reserve balance/i.test(`${e.details} ${e.shortMessage}`);
+// MON that has only just arrived (a top-up) is not spendable for a few blocks, so these are worth retrying.
+const LOW_GAS_TEXT = /insufficient balance|reserve balance|insufficient funds|exceeds the balance of the account/i;
+const lowGas = (e: BaseError) => LOW_GAS_TEXT.test(`${e.details ?? ""} ${e.shortMessage}`);
+const isLaggedBalance = (e: unknown) => e instanceof BaseError && lowGas(e);
 
 /** The contract said no, so nothing happened: as opposed to not knowing what happened. */
 const refused = (e: unknown) =>

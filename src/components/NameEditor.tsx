@@ -3,12 +3,12 @@ import { useDegenAccount } from "../lib/account";
 import { cleanName, NAME_HINT, namesContract, useNameStatus } from "../lib/names";
 
 /**
- * Claim or change a username: checks availability as you type, then claims it with one passkey prompt.
- * Usernames are unique, and they replace your address everywhere in the game.
+ * Claim a username: checks availability as you type, then claims it with one passkey prompt. Usernames are
+ * unique, replace your address everywhere in the game, and are kept for good once claimed.
  */
-export function NameEditor({ current, onDone, autoFocus = false }: { current?: string; onDone?: () => void; autoFocus?: boolean }) {
+export function NameEditor({ onDone, autoFocus = false }: { onDone?: () => void; autoFocus?: boolean }) {
   const { address, busy, sendMoney } = useDegenAccount();
-  const [draft, setDraft] = useState(current ?? "");
+  const [draft, setDraft] = useState("");
   const status = useNameStatus(draft, address);
   const ok = status === "available";
 
@@ -35,7 +35,7 @@ export function NameEditor({ current, onDone, autoFocus = false }: { current?: s
           autoComplete="off"
         />
         <button type="submit" className="act act--sm shrink-0" style={{ minHeight: 44, borderRadius: 0 }} disabled={!ok || busy !== null}>
-          {current ? "Save" : "Claim"}
+          Claim
         </button>
         {onDone && (
           <button type="button" className="link ml-3 shrink-0 text-sm" onClick={onDone}>

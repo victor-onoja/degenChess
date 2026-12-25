@@ -114,7 +114,7 @@ Laptop (B)
 - [ ] 4.2 Under **Waiting** the caption is "t_alice is waiting, side by coin flip", and the board shows **both** sides set up **(by eye)**. Open it: the button says **Join, coin flip for sides (1 tUSD)**. Join.
 - [ ] 4.3 Each player now has a colour (the laptop's top bar says "White · name" and "Black · name", with "(you)" on yours). Whoever is White plays `e2 → e4`; Black plays `e7 → e5`.
 - [ ] 4.4 Laptop (B) presses **...**, then **Offer draw** (no passkey prompt). The phone's panel opens by itself with **Accept draw offer**. Tap it.
-- [ ] 4.5 Result: **Finished - Draw**. The panel says "Draws are free." and each player's button reads **Withdraw 1 tUSD**.
+- [ ] 4.5 Result: **Finished - Draw**. The **i** beside the result says "Draws are free." and each player's button reads **Withdraw 1 tUSD**.
 - [ ] 4.6 Both withdraw 1 tUSD.
 
 ## Part 5: Game 4, playing as Black, tap-to-move, promotion (8 min)

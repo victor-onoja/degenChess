@@ -7,6 +7,7 @@ import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { AccountBar } from "../components/AccountBar";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { NextUp } from "../components/NextUp";
 import { NotifyMe } from "../components/Notifications";
 import { Seo } from "../components/Seo";
@@ -25,12 +26,12 @@ import { withApproval } from "../lib/stake";
 import { fromInput, startLabel, toInput, useSetStart, useStartTimes } from "../lib/starts";
 import { countdown, MAX_AHEAD_SECONDS } from "../lib/startTime";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
-import { tournamentsContract, useFixtures, usePrize, useTournament, useTournamentFee, useTournamentList, type Fixture, type ListedTournament, type Tournament } from "../lib/tournaments";
+import { NO_STAKE, noStake, tournamentsContract, useFixtures, usePrize, useTournament, useTournamentFee, useTournamentList, type Fixture, type ListedTournament, type Tournament } from "../lib/tournaments";
 
 // Tournaments: a league where everyone plays everyone once, each game an ordinary staked game.
 // Create one, share the link, start it when the players are in, and the table fills itself in.
 
-const STAKES = ["1", "5", "10"];
+const STAKES = ["0", "1", "5", "10"]; // stake per game; 0 = none (the smallest stake a game can have, see NO_STAKE)
 const FEES = ["0", "1", "5", "10"]; // entry fee into the prize pot; 0 = no pot
 const SPLITS = ["Winner takes all", "Top three: 50 / 30 / 20"];
 const LENGTHS = [
@@ -60,15 +61,16 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
   const [starts, setStarts] = useState("");
   const setStart = useSetStart();
   const houseCut = useTournamentFee();
-  const ready = (address !== null || returning) && name.trim().length >= 3 && !startProblem(starts);
   const pot = fee !== "0";
+  const nothing = stake === "0" && !pot; // a tournament has to be played for something: a stake, a pot, or both
+  const ready = (address !== null || returning) && name.trim().length >= 3 && !startProblem(starts) && !nothing;
 
   async function create() {
     const entry = parseUnits(fee, TOKEN_DECIMALS);
     const call = {
       ...tournamentsContract,
       functionName: "create" as const,
-      args: [name.trim(), parseUnits(stake, TOKEN_DECIMALS), control.base, control.increment, entry, pot ? split : 0, pot ? length.seconds : 0] as const,
+      args: [name.trim(), stake === "0" ? NO_STAKE : parseUnits(stake, TOKEN_DECIMALS), control.base, control.increment, entry, pot ? split : 0, pot ? length.seconds : 0] as const,
     };
     const receipt = await sendMoney(pot ? `Create "${name.trim()}" and pay ${fee} ${TOKEN_SYMBOL}` : `Create "${name.trim()}"`, async (id) =>
       withApproval(id.address, entry, call, TOURNAMENTS_ADDRESS),
@@ -84,7 +86,14 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
 
   return (
     <div className="max-w-sm">
-      <h2 className="panel-title">Start a tournament</h2>
+      <h2 className="panel-title">
+        Start a tournament{" "}
+        <Info about="tournaments">
+          Everyone plays everyone once, each game staked as usual. A win is 1 point, a draw ½.{" "}
+          {houseCut ? `The pot goes to the players after Away Chess's ${formatBps(houseCut)}; the host can't take any of it.` : "The whole pot goes to the players."} It is
+          refunded in full if you cancel before starting. Without a pot, creating and joining are free.
+        </Info>
+      </h2>
       <p className="field-label">Name</p>
       <input
         value={name}
@@ -94,12 +103,12 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
         className="mb-4 min-h-[44px] w-full px-3"
       />
       <p id="t-stake" className="field-label">
-        Stake per game <span className="soft font-normal">in {TOKEN_SYMBOL}</span>
+        Stake per game
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="t-stake">
         {STAKES.map((s) => (
           <button key={s} className="rank__square" aria-pressed={stake === s} onClick={() => setStake(s)}>
-            ${s}
+            {s === "0" ? "None" : `$${s}`}
           </button>
         ))}
       </div>
@@ -110,21 +119,31 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
         {TIME_CONTROLS.map((c) => (
           <button key={c.label} className="rank__square" aria-pressed={control.label === c.label} onClick={() => setControl(c)}>
             {c.label}
-            <small>{c.hint}</small>
           </button>
         ))}
       </div>
 
       <label htmlFor="t-starts" className="field-label block">
-        Starts <span className="soft font-normal">your time, optional</span>
+        Starts{" "}
+        <Info about="the start time">
+          Optional, in your time. Once two players are in, everyone who joined is reminded 30, 5 and 1 minute before. You still
+          press Start yourself.
+        </Info>
       </label>
       <StartInput id="t-starts" value={starts} onChange={setStarts} />
-      <p className="mb-4 mt-1 text-xs" style={{ color: startProblem(starts) ? "var(--alert)" : "var(--bone-soft)" }}>
-        {startProblem(starts) ?? "Once two players are in, everyone who joined is reminded 30, 5 and 1 minute before. You still press Start yourself."}
-      </p>
+      {startProblem(starts) ? (
+        <p className="mb-4 mt-1 text-xs" style={{ color: "var(--alert)" }}>
+          {startProblem(starts)}
+        </p>
+      ) : (
+        <div className="mb-4" />
+      )}
 
       <p id="t-fee" className="field-label">
-        Prize pot <span className="soft font-normal">entry fee each player pays in{houseCut ? `; ${formatBps(houseCut)} of the pot goes to Away Chess` : ""}</span>
+        Prize pot{" "}
+        <Info about="the prize pot">
+          What each player pays to enter. The pot is shared out at the end{houseCut ? `, after Away Chess's ${formatBps(houseCut)}` : ""}.
+        </Info>
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="t-fee">
         {FEES.map((f) => (
@@ -146,7 +165,7 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
             ))}
           </div>
           <p id="t-length" className="field-label">
-            Runs for <span className="soft font-normal">then the pot pays on the results so far</span>
+            Runs for <Info about="how long it runs">After this, the pot pays out on the results so far.</Info>
           </p>
           <div className="rank mb-4" role="group" aria-labelledby="t-length">
             {LENGTHS.map((l) => (
@@ -158,14 +177,14 @@ function Create({ onCreated }: { onCreated: (id: bigint) => void }) {
         </>
       )}
 
+      {nothing && (
+        <p className="mb-3 text-sm" style={{ color: "var(--alert)" }}>
+          Pick a stake per game or a prize pot.
+        </p>
+      )}
       <button className="act w-full" disabled={!ready || busy !== null} onClick={create}>
         {busy ?? (address === null && !returning ? "Sign in to create" : pot ? `Create and pay ${fee} ${TOKEN_SYMBOL}` : "Create tournament")}
       </button>
-      <p className="soft mt-2 text-sm">
-        Everyone plays everyone once, each game staked as usual. {pot
-          ? `${houseCut ? `The pot goes to the players after Away Chess's ${formatBps(houseCut)}. The host can't take any of it, and` : "The whole pot goes to the players, and"} it is refunded in full if you cancel before starting.`
-          : "Without a pot, creating and joining are free."}
-      </p>
     </div>
   );
 }
@@ -213,7 +232,7 @@ function StartTime({ t, iAmIn, isHost }: { t: Tournament; iAmIn: boolean; isHost
       {startsAt !== undefined && (
         <p>
           <span className="font-bold">Starts {startLabel(startsAt)}</span>{" "}
-          <span className="soft">{startsAt > now ? `your time, in ${countdown(startsAt - now)}` : "your time. Waiting for the host to press Start."}</span>
+          <span className="soft">{startsAt > now ? `· in ${countdown(startsAt - now)}` : "· waiting for the host"}</span>
         </p>
       )}
       {isHost && draft === null && (
@@ -230,7 +249,7 @@ function StartTime({ t, iAmIn, isHost }: { t: Tournament; iAmIn: boolean; isHost
           }}
         >
           <label htmlFor="t-move" className="field-label block">
-            Starts <span className="soft font-normal">your time</span>
+            Starts
           </label>
           <StartInput id="t-move" value={draft} onChange={setDraft} />
           {problem && (
@@ -252,7 +271,7 @@ function StartTime({ t, iAmIn, isHost }: { t: Tournament; iAmIn: boolean; isHost
         <NotifyMe
           topic="cups"
           ask={startsAt === undefined ? "Notify me when it starts" : "Remind me before it starts"}
-          on={isHost ? "we'll remind you 30, 5 and 1 minute before." : startsAt === undefined ? "we'll tell you when it starts." : "we'll remind you 30, 5 and 1 minute before, and when it starts."}
+          on={isHost ? "We'll remind you 30, 5 and 1 minute before it starts." : startsAt === undefined ? "We'll tell you when it starts." : "We'll remind you 30, 5 and 1 minute before it starts, and tell you when it does."}
         />
       )}
     </div>
@@ -260,7 +279,7 @@ function StartTime({ t, iAmIn, isHost }: { t: Tournament; iAmIn: boolean; isHost
 }
 
 const TABS = [
-  { id: "open", name: "Open", empty: "No tournament is taking entries right now. Start one: it takes a name and a tap." },
+  { id: "open", name: "Open", empty: "None open right now." },
   { id: "running", name: "Running", empty: "No tournament is being played right now." },
   { id: "finished", name: "Finished", empty: "No tournament has finished yet." },
 ] as const;
@@ -284,7 +303,7 @@ function List({ onOpen }: { onOpen: (id: bigint) => void }) {
     if (x.state === "open")
       return (
         <>
-          {players} · <span className="amount">{money(x.t.stake)}</span> a game · {describeClock(x.t.clockBase, x.t.clockIncrement).toLowerCase()} ·{" "}
+          {players} · {noStake(x.t.stake) ? "no stake" : <><span className="amount">{money(x.t.stake)}</span> a game</>} · {describeClock(x.t.clockBase, x.t.clockIncrement).toLowerCase()} ·{" "}
           {x.entryFee > 0n ? (
             <>
               <span className="amount">{money(x.entryFee)}</span> to enter, pot <span className="amount">{money(x.pot)}</span> so far
@@ -369,12 +388,12 @@ function ClaimPrizes() {
   if (!address || !amount) return null;
   const wait = Number(at ?? 0n) - now;
   return (
-    <div className="flex flex-col gap-1">
+    <span className="inline-flex items-center gap-2">
       <button className="act" disabled={busy !== null || wait > 0} onClick={() => sendMoney("Claim prizes", () => [{ ...tournamentsContract, functionName: "claimPrizes" }])}>
         {wait > 0 ? `${formatToken(amount)} ${TOKEN_SYMBOL} in prizes unlocks in ${formatWait(wait)}` : `Claim ${formatToken(amount)} ${TOKEN_SYMBOL} in prizes`}
       </button>
-      {wait > 0 && <p className="soft text-xs">Prizes wait the same short fair-play check as game winnings.</p>}
-    </div>
+      {wait > 0 && <Info about="the wait">Prizes wait the same short fair-play check as game winnings.</Info>}
+    </span>
   );
 }
 
@@ -407,7 +426,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
     if (stakingAllowed === false) return void toast.info(REGION_MESSAGE);
     if (stakingAllowed === null) return;
     // A coin flip picks the colours, so nobody can claim White in every game.
-    const receipt = await sendMoney(`Stake ${formatToken(t.stake)} ${TOKEN_SYMBOL} & open a tournament game`, async (id) =>
+    const receipt = await sendMoney(noStake(t.stake) ? "Open a tournament game" : `Stake ${formatToken(t.stake)} ${TOKEN_SYMBOL} & open a tournament game`, async (id) =>
       withApproval(id.address, t.stake, {
         ...chessContract,
         functionName: "createGameAs",
@@ -455,10 +474,17 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
       <h1 className="heading">{t.name}</h1>
       <p className="lead mt-2">
         {t.players.length} {t.players.length === 1 ? "player" : "players"} ·{" "}
-        <span className="amount">
-          {formatToken(t.stake)} {TOKEN_SYMBOL}
-        </span>{" "}
-        a game · {describeClock(t.clockBase, t.clockIncrement).toLowerCase()} · hosted by {label(t.host)}
+        {noStake(t.stake) ? (
+          "no stake"
+        ) : (
+          <>
+            <span className="amount">
+              {formatToken(t.stake)} {TOKEN_SYMBOL}
+            </span>{" "}
+            a game
+          </>
+        )}{" "}
+        · {describeClock(t.clockBase, t.clockIncrement).toLowerCase()} · hosted by {label(t.host)}
       </p>
       {prize && fee > 0n && (
         <p className="mt-2">
@@ -467,10 +493,14 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
             {formatToken(prize.settled ? fee * BigInt(t.players.length) : prize.pot)} {TOKEN_SYMBOL}
           </span>{" "}
           <span className="soft">
-            · {formatToken(fee)} {TOKEN_SYMBOL} to enter · {SPLITS[prize.mode]?.toLowerCase()}
-            {cut ? ` · ${formatBps(cut)} house cut` : ""}
-            {prize.settled ? " · paid out, winners claim their prizes here" : t.started ? ` · pays out when every game is played, or after ${ends}` : ""}
-          </span>
+            · {formatToken(fee)} {TOKEN_SYMBOL} to enter{prize.settled ? " · paid out" : ""}
+          </span>{" "}
+          <Info about="the prizes">
+            {SPLITS[prize.mode]}.{cut ? ` Away Chess keeps ${formatBps(cut)} of the pot.` : ""}{" "}
+            {prize.settled
+              ? "Winners claim their prizes here."
+              : `It pays out when every game is played, or on the results so far ${t.started && ends ? `after ${ends}` : "when its time runs out"}.`}
+          </Info>
         </p>
       )}
       {prize?.cancelled && <p className="mt-2 font-bold">This tournament was cancelled and every entry fee was refunded.</p>}
@@ -519,7 +549,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
         )}
         <button
           className="ghost"
-          onClick={() => void shareLink(`/tournaments?t=${t.id}`, t.started ? `Follow "${t.name}" on Away Chess.` : `Join "${t.name}" on Away Chess: ${formatToken(t.stake)} ${TOKEN_SYMBOL} a game, everyone plays everyone.`, ref)}
+          onClick={() => void shareLink(`/tournaments?t=${t.id}`, t.started ? `Follow "${t.name}" on Away Chess.` : `Join "${t.name}" on Away Chess: ${noStake(t.stake) ? "no stake" : `${formatToken(t.stake)} ${TOKEN_SYMBOL} a game`}, everyone plays everyone.`, ref)}
         >
           <Icon name="share" size={18} /> {t.started ? "Share" : "Invite players"}
         </button>
@@ -534,7 +564,7 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
           </button>
         )}
         <span className="soft text-sm">
-          {prize?.cancelled ? "" : t.started ? `${done} of ${total} games played` : iAmIn ? "You're in. Waiting for the host to start." : "Open for entries."}
+          {prize?.cancelled ? "" : t.started ? `${done} of ${total} games played` : iAmIn ? "You're in." : ""}
         </span>
       </div>
 
@@ -592,7 +622,13 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
 
       {t.started && (
         <>
-          <h2 className="field-label mt-10">Games</h2>
+          <h2 className="field-label mt-10">
+            Games{" "}
+            <Info about="the games">
+              Press Play to open your next game; your opponent joins it from here. A win is 1 point, a draw ½. The first game each
+              pair plays is the one that counts.
+            </Info>
+          </h2>
           <ul className="facts">
             {fixtures.map((f) => (
               <li key={`${f.a}-${f.b}`} className="flex items-center justify-between gap-3 py-3">
@@ -603,10 +639,6 @@ function Detail({ t, onOpenGame }: { t: Tournament; onOpenGame: (id: bigint) => 
               </li>
             ))}
           </ul>
-          <p className="soft mt-3 text-sm">
-            Press Play to open your next game, then your opponent joins it from here. A win is 1 point, a draw ½. The first game
-            each pair plays is the one that counts.
-          </p>
         </>
       )}
     </div>
@@ -637,7 +669,6 @@ export default function Tournaments() {
         <main className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
           <div>
             <h1 className="heading">Tournaments</h1>
-            <p className="lead mb-6 mt-2">Leagues of staked games: everyone plays everyone once, and the table keeps itself.</p>
             <NextUp className="mb-8 mt-5" />
             <List onOpen={open} />
           </div>

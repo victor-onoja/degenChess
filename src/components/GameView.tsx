@@ -23,6 +23,7 @@ import { degenChessAbi } from "../contracts/abi";
 import { withApproval } from "../lib/stake";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
 import { Icon } from "./Icon";
+import { Info } from "./Info";
 import { PieceIcon } from "./PieceIcon";
 import { usePieceSet } from "../lib/pieceSet";
 import { say, useVoices } from "../lib/voices";
@@ -135,6 +136,7 @@ export function GameView({
     query: { enabled: !!gameKey, refetchInterval: POLL_MS * 3 },
   });
   const lowMoveGas = keyGas !== undefined && keyGas.value < LOW_MOVE_GAS;
+  const keyCanClaim = keyGas === undefined || keyGas.value >= LOW_MOVE_GAS; // a claim costs about what a move does
 
   const { game, history, illegalAt } = useMemo(() => replay(moves ?? []), [moves]);
   // A move shown on the board while its transaction confirms; `ply` pins it to the position it was made in.
@@ -417,11 +419,14 @@ export function GameView({
     // already over on the board is left to the referee, who may be about to call it a draw.
     if (!clockOn || !active || !myColor || (myTurn && !timeDraw) || !keyReady || pending !== null || pendingMove || illegalAt !== null || game.isGameOver()) return;
     if (timeLeft > -CLAIM_AFTER) return;
+    // A game key too low on gas to pay for the claim waits for its top-up (test network) or for the button,
+    // which then claims from the main account, rather than failing the same way five times.
+    if (!keyCanClaim) return;
     const c = claim.current.ply === history.length ? claim.current : (claim.current = { ply: history.length, tries: 0, next: 0 });
     if (c.tries >= CLAIM_TRIES || now < c.next) return;
     c.tries++;
     c.next = now + CLAIM_RETRY;
-    void sendGame("Claim timeout win", { ...chessContract, functionName: "claimTimeout", args: [gameId] }, "all").then(() => refreshGame());
+    void claimTimeout("all").then(() => refreshGame());
   };
 
   // Tap to move on the flat board: tap one of your pieces, then a highlighted square.
@@ -587,6 +592,13 @@ export function GameView({
       </div>
     );
   };
+
+  /** Claim on time: from the game key, with no prompt, when it can pay the gas; otherwise from the main account, with the passkey. */
+  function claimTimeout(quiet?: "all") {
+    const call = { ...chessContract, functionName: "claimTimeout", args: [gameId] } as const;
+    if (keyCanClaim) return sendGame("Claim timeout win", call, quiet);
+    return sendMoney(timeDraw ? "Settle the draw" : "Claim win on timeout", () => [call]);
+  }
 
   const moneyCall = (label: string, functionName: string) =>
     sendMoney(label, () => [{ ...chessContract, functionName, args: [gameId] }]);
@@ -941,11 +953,14 @@ export function GameView({
           {info.status === Status.Open && myColor === "w" && (
             <>
               <p className="text-sm">
-                {seeking
-                  ? `Looking for an opponent at ${stakeText}, ${describeClock(clockBase, clockIncrement).toLowerCase()}. Keep this page open: you'll hear a sound when someone sits down.`
-                  : "Waiting for an opponent. Send them the link: they can sit down in one tap."}
+                {seeking ? `Looking for an opponent at ${stakeText}, ${describeClock(clockBase, clockIncrement).toLowerCase()}.` : "Waiting for an opponent."}{" "}
+                <Info about="waiting">
+                  {seeking
+                    ? "Keep this page open: you'll hear a sound when someone sits down."
+                    : "Send them the link: they can sit down in one tap. Cancel & Refund gives your stake back while nobody has joined."}
+                </Info>
               </p>
-              <NotifyMe topic="games" ask="Notify me when someone sits down" on="we'll tell you when someone sits down." />
+              <NotifyMe topic="games" ask="Notify me when someone sits down" on="We'll tell you when someone sits down." />
               {older && (
                 <button className="act" disabled={pending !== null} onClick={() => void switchSeat(older.id)}>
                   {pending ?? `${label(older.white)} is waiting for the same game. Join them`}
@@ -1044,7 +1059,7 @@ export function GameView({
                 <button
                   className="act"
                   disabled={pending !== null}
-                  onClick={() => sendGame("Claim timeout win", { ...chessContract, functionName: "claimTimeout", args: [gameId] })}
+                  onClick={() => void claimTimeout().then(() => refreshGame())}
                 >
                   {timeDraw ? "Settle the draw" : "Claim win on timeout"}
                 </button>
@@ -1098,10 +1113,10 @@ export function GameView({
           {info.status === Status.Finished && (
             <>
               <p className="text-center text-lg font-bold">
-                {resultText}
-                <span className="soft block text-xs font-normal">
-                  {info.result === Result.Draw ? "Balances above are final payouts. Draws are free." : `Balances above are final payouts after the ${formatBps(gameFee)} fee.`}
-                </span>
+                {resultText}{" "}
+                <Info about="the payouts">
+                  {info.result === Result.Draw ? "The amounts above are the final payouts. Draws are free." : `The amounts above are the final payouts, after the ${formatBps(gameFee)} fee.`}
+                </Info>
               </p>
               <GameReview history={history} />
               <ShareButton gameId={gameId} text={sharePitch} label="Share this game" className="ghost w-full" />
@@ -1122,9 +1137,14 @@ export function GameView({
               )}
               {myColor && !alreadyWithdrawn && myBalance > 0n && holdLeft > 0 && (
                 <p className="soft text-center text-xs">
-                  {frozen
-                    ? "Your account is paused while a game is reviewed. It reopens automatically."
-                    : "Winnings from newer accounts wait a short fair-play check before they can leave. The wait shrinks as you play."}
+                  {frozen ? (
+                    "Your account is paused while a game is reviewed. It reopens automatically."
+                  ) : (
+                    <>
+                      Fair-play check{" "}
+                      <Info about="the wait">Winnings from newer accounts wait a short fair-play check before they can leave. The wait shrinks as you play.</Info>
+                    </>
+                  )}
                 </p>
               )}
               {myColor &&

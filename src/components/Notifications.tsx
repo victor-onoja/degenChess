@@ -1,5 +1,6 @@
 import { TOPICS, type Topic } from "../lib/pushShared";
 import { usePush, useInstall } from "../lib/push";
+import { Info } from "./Info";
 
 const CHOICES: { topic: Topic; label: string; line: string }[] = [
   { topic: "games", label: "My games", line: "Someone sits down at your board, a cup opponent opens your game, or it's your move in a game without a clock." },
@@ -84,8 +85,19 @@ export function TurnOnNotifications() {
 /** One tap to be told about one thing, where it matters: on the waiting screen, or in a tournament you joined. */
 export function NotifyMe({ topic, ask, on }: { topic: Topic; ask: string; on: string }) {
   const push = usePush();
-  if (push.support === "home-screen") return <p className="soft text-xs">{HOME_SCREEN}</p>;
-  if (push.topics?.includes(topic)) return <p className="soft text-xs">Notifications are on: {on}</p>;
+  // Beside a game or a tournament, a short line; the how and the why are behind the "i".
+  if (push.support === "home-screen")
+    return (
+      <p className="soft text-xs">
+        Notifications need the Home Screen app <Info about="notifications on iPhone">{HOME_SCREEN}</Info>
+      </p>
+    );
+  if (push.topics?.includes(topic))
+    return (
+      <p className="soft text-xs">
+        Notifications on <Info about="these notifications">{on}</Info>
+      </p>
+    );
   if (push.support !== "ok") return null;
   return (
     <>

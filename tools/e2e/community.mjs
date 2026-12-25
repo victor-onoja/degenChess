@@ -59,8 +59,13 @@ await signUp(b, bob);
 step("Alice creates a tournament; Bob joins from its link; Alice starts it");
 await go(a, "/tournaments");
 await a.getByLabel("Tournament name").fill(`Cup ${stamp}`);
-// The host's choices: a 5 tUSD entry fee into a pot, winner takes all (the default split), one day.
+// The host's choices: no stake per game, a 5 tUSD entry fee into a pot, winner takes all (the default split), one day.
+// With no stake and no pot there would be nothing to play for, so that is refused first.
+await a.getByRole("group", { name: "Stake per game" }).getByRole("button", { name: "None", exact: true }).click();
+await a.getByText("Pick a stake per game or a prize pot.").waitFor({ timeout: 10000 });
+check(await a.getByRole("button", { name: "Create tournament", exact: true }).isDisabled(), "no stake and no pot can't be created");
 await a.getByRole("group", { name: /Prize pot/ }).getByRole("button", { name: "$5", exact: true }).click();
+check((await a.getByText("Pick a stake per game or a prize pot.").count()) === 0, "no stake with a pot is fine");
 await a.getByRole("button", { name: "1 day" }).click();
 await a.getByRole("button", { name: "Create and pay 5 tUSD" }).click();
 await a.waitForURL(/tournaments\?t=\d+/, { timeout: 60000 });
@@ -76,10 +81,10 @@ const listed = async (tab, settled) => {
   return (await row.innerText()).replace(/\s+/g, " ");
 };
 let row = await listed("Open", `hosted by ${alice}`);
-check(/1 player/.test(row) && /5 tUSD to enter, pot 5 tUSD so far/.test(row) && row.includes(`hosted by ${alice}`) && /Join$/.test(row), `listed under Open (${row})`);
+check(/1 player · no stake/.test(row) && /5 tUSD to enter, pot 5 tUSD so far/.test(row) && row.includes(`hosted by ${alice}`) && /Join$/.test(row), `listed under Open (${row})`);
 await go(b, tournamentPath);
 await b.getByRole("button", { name: "Join for 5 tUSD" }).click();
-await b.getByText("You're in. Waiting for the host to start.").waitFor({ timeout: 60000 });
+await b.getByText("You're in.", { exact: true }).waitFor({ timeout: 60000 });
 await idle(b);
 await a.getByRole("button", { name: "Start: close entries" }).click();
 await a.getByText("0 of 1 games played").waitFor({ timeout: 60000 });

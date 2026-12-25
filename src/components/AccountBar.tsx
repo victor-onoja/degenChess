@@ -24,18 +24,12 @@ export function AccountBar() {
     return (
       <div className="flex min-w-0 items-center justify-end gap-x-3 sm:gap-x-4">
         {editing ? (
-          <NameEditor current={name} onDone={() => setEditing(false)} autoFocus />
+          <NameEditor onDone={() => setEditing(false)} autoFocus />
         ) : (
           <>
             {name ? (
-              // The name is the rename control: tap it to change it.
-              <button
-                className="min-h-[44px] max-w-[9rem] truncate font-bold underline decoration-[var(--line)] underline-offset-4 sm:max-w-none"
-                title="Rename"
-                onClick={() => setEditing(true)}
-              >
-                {name}
-              </button>
+              // A username is for good once claimed: it is shown, not edited.
+              <span className="max-w-[9rem] truncate font-bold sm:max-w-none">{name}</span>
             ) : (
               // No name yet: claiming one is the expected next step, so it is the most visible thing here.
               <button className="act act--sm act--bone min-h-[44px]" onClick={() => setEditing(true)}>

@@ -17,6 +17,7 @@ import { markSeeking, openSeeks, useSeeks } from "../lib/seek";
 import { type ListedTournament, tournamentSeat, useTournamentList } from "../lib/tournaments";
 import { useWatcherCounts } from "../lib/watchers";
 import { Icon } from "./Icon";
+import { Info } from "./Info";
 import { ShareButton } from "./ShareButton";
 import { TournamentTeaser } from "./TournamentTeaser";
 import { type Cell, MiniBoard, waitingBoard } from "./MiniBoard";
@@ -100,10 +101,17 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
 
   return (
     <div className="yard__start">
-      <h3 className="panel-title">Play</h3>
+      <h3 className="panel-title">
+        Play{" "}
+        <Info about="playing">
+          Each piece carries a share of the stake; take it and its share is yours. Your opponent stakes the same. Find an
+          opponent seats you with the next player who wants the same stake and clock; Create Game gives you a link to send a
+          friend. Staking asks for your passkey, moves never do. A won game pays a {formatBps(fee)} fee; draws are free.
+        </Info>
+      </h3>
 
       <p id="stake-label" className="field-label">
-        Stake <span className="soft font-normal">in {TOKEN_SYMBOL}, matched by your opponent</span>
+        Stake
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="stake-label">
         {STAKE_PRESETS.map((preset) => (
@@ -122,13 +130,13 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
       </div>
 
       <p id="clock-label" className="field-label">
-        Clock <span className="soft font-normal">minutes each + seconds per move</span>
+        Clock{" "}
+        <Info about="the clock">Minutes each, plus seconds added after every move. None: up to a day for each move.</Info>
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="clock-label">
         {TIME_CONTROLS.map((c) => (
           <button key={c.label} className="rank__square" aria-pressed={control.label === c.label} onClick={() => setControl(c)}>
             {c.label}
-            <small>{c.hint}</small>
           </button>
         ))}
       </div>
@@ -136,12 +144,14 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
       <button onClick={findOpponent} disabled={blocked} className="act w-full">
         {busy ?? (hasAccount ? "Find an opponent" : "Press Play now to get started")}
       </button>
-      <p className="soft mb-6 mt-2 text-sm">
-        {sameSeeks > 0 ? <span style={{ color: "var(--gold)" }}>Someone is waiting for this game right now.</span> : "Seats you with the next player who wants the same stake and clock."}
-      </p>
+      {sameSeeks > 0 && (
+        <p className="mt-2 text-sm" style={{ color: "var(--gold)" }}>
+          Someone is waiting for this game right now.
+        </p>
+      )}
 
-      <p id="side-label" className="field-label">
-        Or invite a friend <span className="soft font-normal">and play as</span>
+      <p id="side-label" className="field-label mt-6">
+        Or invite a friend
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="side-label">
         {["White", "Black", "Random"].map((name, i) => (
@@ -151,27 +161,21 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
         ))}
       </div>
 
-      <p className="soft mb-2 text-sm">You get a link to send your opponent. Whoever opens it can sit down in one tap.</p>
       <button onClick={createGame} disabled={blocked} className="act act--bone w-full">
         Create Game
       </button>
-      <p className="soft mt-2 text-sm">
-        {stakingAllowed === false ? (
-          <span style={{ color: "var(--alert)" }}>{REGION_MESSAGE}</span>
-        ) : frozenFor > 0 ? (
-          <span style={{ color: "var(--alert)" }}>Your account is paused for a fair-play review. It reopens in {formatWait(frozenFor)}.</span>
-        ) : overLimit ? (
-          <span style={{ color: "var(--alert)" }}>
-            New accounts can stake up to {formatToken(limits!.maxStake)} {TOKEN_SYMBOL}. Your limit rises as you play.
-          </span>
-        ) : short ? (
-          <span style={{ color: "var(--alert)" }}>You have {formatToken(balance)} {TOKEN_SYMBOL}. Lower the stake.</span>
-        ) : hasAccount ? (
-          `Staking asks for your passkey. Moves never do. A won game pays a ${formatBps(fee)} fee; draws are free.`
-        ) : (
-          ["You play White and move first.", "You play Black: your opponent moves first.", "A coin flip picks your side when someone joins."][side]
-        )}
-      </p>
+      {/* Only what stops the buttons working is spelled out; everything else is behind the "i" above. */}
+      {(stakingAllowed === false || frozenFor > 0 || overLimit || short) && (
+        <p className="mt-2 text-sm" style={{ color: "var(--alert)" }}>
+          {stakingAllowed === false
+            ? REGION_MESSAGE
+            : frozenFor > 0
+              ? `Your account is paused for a fair-play review. It reopens in ${formatWait(frozenFor)}.`
+              : overLimit
+                ? `New accounts can stake up to ${formatToken(limits!.maxStake)} ${TOKEN_SYMBOL}. Your limit rises as you play.`
+                : `You have ${formatToken(balance)} ${TOKEN_SYMBOL}. Lower the stake.`}
+        </p>
+      )}
     </div>
   );
 }

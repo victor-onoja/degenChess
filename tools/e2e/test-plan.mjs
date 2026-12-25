@@ -172,7 +172,7 @@ await see("1.1", A, "Every piece has skin in the game.");
 check("1.1", (await A.page.locator("header .wordmark").innerText()).includes("Away Chess"), "the logo reads Away Chess on a signed-out phone");
 const foot = await text(A, "footer");
 check("1.3", ["Feedback", "Source", "Contract", "Credits"].every((l) => foot.includes(l)), `footer has Feedback, Source, Contract, Credits (${foot.slice(-60)})`);
-check("1.3", (await A.page.getByRole("heading", { name: "Play", exact: true }).count()) === 1 && (await button(A, /^Waiting \d+$/).count()) === 1 && (await button(A, /^Live \d+$/).count()) === 1 && (await button(A, /^Finished \d+$/).count()) === 1, "the board list has Waiting, Live and Finished tabs beside Play");
+check("1.3", (await A.page.getByRole("heading", { name: /^Play\b/ }).count()) === 1 && (await button(A, /^Waiting \d+$/).count()) === 1 && (await button(A, /^Live \d+$/).count()) === 1 && (await button(A, /^Finished \d+$/).count()) === 1, "the board list has Waiting, Live and Finished tabs beside Play");
 for (const h of ["Leaderboard", "Tournaments"]) {
   check("1.3", (await A.page.getByRole("heading", { name: h }).count()) > 0, `the page has a "${h}" section`);
 }
@@ -181,6 +181,9 @@ await see("1.4", A, "Available. It's yours if you want it.");
 await press(A, "Play now");
 await see("1.6", A, /You're in\. 1 passkey tap, [\d.]+s to your first transaction on Monad\./, { timeout: 60000, label: "A sees the You're in message with the seconds" });
 await idle(A);
+// The name and the balance arrive a moment after the account (read from the chain).
+await A.page.locator("header").getByText(alice, { exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
+await A.page.locator("header").getByText(/100 tUSD/).waitFor({ timeout: 30000 }).catch(() => {});
 const head = await text(A, "header");
 check("1.7", head.includes(alice) && /100 tUSD/.test(head) && !head.includes("Away Chess"), `phone header is the eyes, the name and 100 tUSD (${head})`);
 check("1.7", (await A.page.locator("header").getByRole("button", { name: "Lock" }).count()) === 1, "and a lock button");
@@ -197,7 +200,7 @@ await B.page.getByLabel("Username").fill(bob);
 await B.page.getByText("Available").waitFor({ timeout: 20000 });
 await press(B, "Play now");
 await see("1.10", B, "You're in.", { timeout: 60000 });
-check("1.10", await button(B, bob).waitFor({ timeout: 60000 }).then(() => true, () => false), "the header shows the name");
+check("1.10", await B.page.locator("header").getByText(bob, { exact: true }).waitFor({ timeout: 60000 }).then(() => true, () => false), "the header shows the name");
 await idle(B);
 
 // ---------------------------------------------------------------- Part 2
@@ -307,6 +310,7 @@ check("4.4", true, "Offer draw needed no passkey");
 check("4.4", await button(A, "Accept draw offer").waitFor({ timeout: 30000 }).then(() => true, () => false), "the other player sees Accept draw offer");
 await press(A, "Accept draw offer");
 for (const p of both) await see("4.5", p, "Finished - Draw");
+await A.page.getByRole("button", { name: "About the payouts" }).click();
 await see("4.5", A, "Draws are free.");
 check("4.5", (await soon(button(A, "Withdraw 1 tUSD"))) && (await soon(button(B, "Withdraw 1 tUSD"))), "both can withdraw exactly 1 tUSD");
 await idle(A);
@@ -497,7 +501,7 @@ check("10.4", /1 player/.test(row) && row.includes("5 tUSD to enter, pot 5 tUSD 
 for (const p of [B, C]) {
   await go(p, tPath);
   await press(p, "Join for 5 tUSD");
-  await p.page.getByText("You're in. Waiting for the host to start.").waitFor({ timeout: 60000 });
+  await p.page.getByText("You're in.", { exact: true }).waitFor({ timeout: 60000 });
   await idle(p);
 }
 await see("10.5", A, /Prize pot\s*15 tUSD/, { label: "with three players the pot reads 15 tUSD" });
@@ -505,7 +509,7 @@ await press(C, "Leave and refund");
 await see("10.6", A, /Prize pot\s*10 tUSD/, { label: "after C leaves the pot reads 10 tUSD" });
 await idle(C);
 await press(C, "Join for 5 tUSD");
-await C.page.getByText("You're in. Waiting for the host to start.").waitFor({ timeout: 60000 });
+await C.page.getByText("You're in.", { exact: true }).waitFor({ timeout: 60000 });
 await idle(C);
 await see("10.6", A, /Prize pot\s*15 tUSD/, { label: "after C rejoins it reads 15 tUSD" });
 await press(A, "Start: close entries");
@@ -596,7 +600,7 @@ const freePath = new URL(A.page.url()).pathname + new URL(A.page.url()).search;
 check("10.15", !/Prize pot/.test(await text(A, "main")), "a free tournament has no pot line");
 await go(B, freePath);
 await press(B, "Join the tournament");
-await B.page.getByText("You're in. Waiting for the host to start.").waitFor({ timeout: 60000 });
+await B.page.getByText("You're in.", { exact: true }).waitFor({ timeout: 60000 });
 await idle(B);
 await press(A, "Start: close entries");
 await A.page.getByText("0 of 1 games played").waitFor({ timeout: 60000 });

@@ -20,6 +20,7 @@ const PATHS = {
   close: "M6 6l12 12M18 6L6 18",
   last: "M17 6v12M7 6l6 6-6 6",
   flip: "M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5",
+  info: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 11v5.5M12 7.6h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

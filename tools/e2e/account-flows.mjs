@@ -48,7 +48,7 @@ await first.getByLabel("Username").fill(taken);
 await first.getByText("Available").waitFor({ timeout: 20000 });
 await play(first).click();
 await first.getByText("You're in.").waitFor({ timeout: 60000 });
-await first.getByRole("button", { name: taken }).waitFor({ timeout: 30000 });
+await first.locator("header").getByText(taken, { exact: true }).waitFor({ timeout: 30000 });
 check(true, `first player signed up as ${taken}`);
 
 // The set-up steps after sign-up: one at a time, in order, and only once.
@@ -115,7 +115,10 @@ await steps.waitFor({ state: "detached" });
 await p.evaluate(() => window.scrollTo(0, 0));
 await idle(p);
 const money = p.getByTitle("Add funds or send");
-for (const [what, b] of [["the name", p.getByRole("button", { name: mine })], ["the balance", money], ["the lock", p.locator("header").getByRole("button", { name: "Lock" })]]) {
+// A username is for good: it shows in the header as plain text, not as something to tap and change.
+await p.locator("header").getByText(mine, { exact: true }).waitFor({ timeout: 30000 });
+check((await p.getByRole("button", { name: mine }).count()) === 0, "the username can't be tapped to change it");
+for (const [what, b] of [["the balance", money], ["the lock", p.locator("header").getByRole("button", { name: "Lock" })]]) {
   const box = await b.boundingBox();
   check(box.y >= 16 && box.height >= 44, `${what} is ${Math.round(box.height)}px tall, ${Math.round(box.y)}px from the top`);
 }

@@ -3,7 +3,7 @@ import { TOKEN_SYMBOL, TOURNAMENTS_ADDRESS } from "../config";
 import { formatToken } from "../lib/format";
 import { useNames } from "../lib/names";
 import { startLabel, useStartTimes } from "../lib/starts";
-import { useTournamentList } from "../lib/tournaments";
+import { noStake, useTournamentList } from "../lib/tournaments";
 
 /** The newest tournaments on the landing page: three lines and a way in. */
 export function TournamentTeaser() {
@@ -31,10 +31,16 @@ export function TournamentTeaser() {
               <span className="block truncate font-bold">{t.name}</span>
               <span className="soft text-sm">
                 {t.players.length} {t.players.length === 1 ? "player" : "players"} ·{" "}
-                <span className="amount">
-                  {formatToken(t.stake)} {TOKEN_SYMBOL}
-                </span>{" "}
-                a game
+                {noStake(t.stake) ? (
+                  "no stake"
+                ) : (
+                  <>
+                    <span className="amount">
+                      {formatToken(t.stake)} {TOKEN_SYMBOL}
+                    </span>{" "}
+                    a game
+                  </>
+                )}
                 {state === "open" && startOf(t.id) !== undefined && ` · ${startLabel(startOf(t.id)!)}`}
                 {state === "running" && ` · ${done} of ${total} games played`}
                 {state === "finished" && (cancelled ? " · cancelled" : winners.length === 1 ? ` · ${label(winners[0])} won` : winners.length > 1 ? " · first place shared" : "")}

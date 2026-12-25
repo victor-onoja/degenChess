@@ -11,6 +11,14 @@ import { chessContract, POLL_MS, Result, Status, toGameInfo, type GameInfo } fro
 
 export const tournamentsContract = { address: TOURNAMENTS_ADDRESS, abi: tournamentsAbi, chainId: CHAIN.id } as const;
 
+/**
+ * A tournament with no stake per game: its games carry the smallest stake the game contract takes (39 of the
+ * token's smallest units, its TOTAL_WEIGHT, so 0.000039 tUSD), and the page calls it "no stake". Only for
+ * tournaments with a prize pot, which is then what is played for.
+ */
+export const NO_STAKE = 39n;
+export const noStake = (stake: bigint) => stake <= NO_STAKE;
+
 export interface Tournament {
   id: bigint;
   host: `0x${string}`;

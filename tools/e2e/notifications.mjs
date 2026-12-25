@@ -167,7 +167,9 @@ try {
   await a.page.getByRole("button", { name: "Find an opponent", exact: true }).click();
   await a.page.waitForURL(/game=\d+/, { timeout: 60000 });
   const gameId = a.page.url().match(/game=(\d+)/)[1];
-  await a.page.getByText("Notifications are on: we'll tell you when someone sits down.").waitFor({ timeout: 60000 });
+  await a.page.getByText("Notifications on", { exact: true }).waitFor({ timeout: 60000 });
+  await a.page.getByRole("button", { name: "About these notifications" }).click();
+  await a.page.getByText("We'll tell you when someone sits down.").waitFor({ timeout: 10000 });
   check((await a.page.getByRole("button", { name: "Notify me when someone sits down" }).count()) === 0, "the waiting screen has nothing to switch on");
   const stored = [...devicesOf(a.address).values()].map((v) => JSON.parse(v));
   check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.sort().join() === "cups,games", "signing up stored the device for games and tournaments");
@@ -253,7 +255,7 @@ try {
   await a.page.getByRole("button", { name: "Create tournament", exact: true }).click();
   await a.page.waitForURL(/tournaments\?t=\d+/, { timeout: 60000 });
   const t = a.page.url().match(/t=(\d+)/)[1];
-  await a.page.getByText(/your time, in 1h 5\dm/).waitFor({ timeout: 30000 });
+  await a.page.getByText(/· in 1h 5\dm/).waitFor({ timeout: 30000 });
   const startOf = () => Number(db.get(startsKey(31337, process.env.NEXT_PUBLIC_TOURNAMENTS_ADDRESS))?.get(t) ?? 0);
   check(Math.abs(startOf() - Date.now() / 1000 - 7200) < 120, "the start time is saved with the tournament, under the same passkey prompt");
 
@@ -270,9 +272,11 @@ try {
   await go(b, `/tournaments?t=${t}`);
   await b.page.getByRole("button", { name: /^Join/ }).click();
   // B has had them on since sign-up; A turned everything off above, so the button is back for A.
-  await b.page.getByText("Notifications are on: we'll remind you 30, 5 and 1 minute before, and when it starts.").waitFor({ timeout: 60000 });
+  await b.page.getByText("Notifications on", { exact: true }).waitFor({ timeout: 60000 });
   await a.page.getByRole("button", { name: "Remind me before it starts" }).click();
-  await a.page.getByText("Notifications are on: we'll remind you 30, 5 and 1 minute before.").waitFor({ timeout: 60000 });
+  await a.page.getByText("Notifications on", { exact: true }).waitFor({ timeout: 60000 });
+  await a.page.getByRole("button", { name: "About these notifications" }).click();
+  await a.page.getByText("We'll remind you 30, 5 and 1 minute before it starts.").waitFor({ timeout: 10000 });
   check([a, b].every((p) => JSON.parse([...devicesOf(p.address).values()][0]).topics.includes("cups")), "host and player asked for the reminder");
 
   const before = pushes.length;
@@ -289,7 +293,7 @@ try {
   check(told(2, before)[1].title === `${cup} has started`, "the player is told when the host starts it");
   check(told(1, before).length === 1 && told(2, before).length === 2, "one reminder each, and the host isn't told about their own button");
   await a.page.getByText("0 of 1 games played").waitFor({ timeout: 60000 });
-  check((await a.page.getByText(/Change the start time|your time/).count()) === 0, "once started, the start time is gone from the page");
+  check((await a.page.getByText(/Change the start time|· in \d|waiting for the host/).count()) === 0, "once started, the start time is gone from the page");
   const late = { tournament: t, startsAt: soon, issuedAt, signature: forged.signature };
   check((await starts(late)) === 401 && startOf() > 0, "and a stranger still can't change it");
 
