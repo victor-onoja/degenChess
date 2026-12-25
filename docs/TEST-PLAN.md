@@ -32,7 +32,7 @@ Phone (Player A), signed out
 
 - [ ] 1.1 The page loads with the Heroes and the Undead playing a game by themselves behind the headline "Every piece has skin in the game." Top left: the eyes logo and the words **Away Chess**. (Once you are signed in, a phone shows only the eyes, to leave room for your name and balance.)
 - [ ] 1.2 **(by eye)** The characters look sharp, not blurry. The page scrolls smoothly.
-- [ ] 1.3 Scroll down: **Play** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard** and **Tournaments**; a line reading "Built on Monad", "Refereed by Chainlink CRE" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
+- [ ] 1.3 Scroll down: **Play** with a list of boards under tabs **Waiting**, **Live** and **Finished**; then **Leaderboard** and **Tournaments**; a line reading "Built on Monad" and "Ratings from Chess.com" with their logos; and a footer with Feedback, Discord, Source, Contract and Credits.
 - [ ] 1.4 In the name box type `t_alice`. Under it: "Available. It's yours if you want it."
 - [ ] 1.5 Tap **Play now**. One Face ID or fingerprint prompt (some phones ask a second time, straight after). No wallet app, no seed phrase.
 - [ ] 1.6 A message appears: "You're in. 1 passkey tap, N s to your first transaction on Monad." Note the number of seconds: ______
@@ -224,9 +224,9 @@ Tournament games use a **coin flip** for sides, so nobody can take White every t
 - [ ] 10.10 **A v C.** C presses **Play**, A joins the same way. One move each, then one offers a draw and the other accepts. A has **1½**, C has **½**.
 - [ ] 10.11 **B v C.** B presses **Play**, C joins. One move each, then **C resigns**. B has 1 point.
 - [ ] 10.12 "3 of 3 games played", and a **Pay out the prizes** button appears. Anyone presses it and confirms.
-- [ ] 10.13 It says "paid out" and the table has a Prize column: **A +7.5** (50%), **B +4.5** (30%), **C +3** (20%). The page says "Finished. t_alice won."
-- [ ] 10.13a Each of A, B and C sees **Claim 7.5 / 4.5 / 3 tUSD in prizes**. On testnet a new account first sees "… unlocks in 10m" (the fair-play hold); after it, pressing **Claim** sends the prize to the wallet.
-- [ ] 10.14 In the list it is now under **Finished**: "t_alice won +7.5 tUSD · 3 players · 3 of 3 games played", with a **Results** link.
+- [ ] 10.13 It says "paid out" and the table has a Prize column: **A +7.5** (50%), **B +4.5** (30%), **C +3** (20%) on a local chain, where no cut is taken. On testnet Away Chess takes 10% of the 15 tUSD pot first, so 13.5 is paid: **A +6.75**, **B +4.05**, **C +2.7**. The page says "Finished. t_alice won."
+- [ ] 10.13a Each of A, B and C sees **Claim 7.5 / 4.5 / 3 tUSD in prizes** (testnet: **6.75 / 4.05 / 2.7**). On testnet a new account first sees "… unlocks in 10m" (the fair-play hold); after it, pressing **Claim** sends the prize to the wallet.
+- [ ] 10.14 In the list it is now under **Finished**: "t_alice won +7.5 tUSD (testnet: +6.75) · 3 players · 3 of 3 games played", with a **Results** link.
 
 A free tournament
 
