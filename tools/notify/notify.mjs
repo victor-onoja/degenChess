@@ -1,17 +1,20 @@
 // The Away Chess notifier: watches the game contract and sends the notifications players asked for
 // (signed up on the website through /api/push, kept in Upstash Redis). Nothing promotional, ever:
 //
-//   games  someone sat down at your board; a cup opponent opened a game you can take; your move, in a
-//          game without a clock
+//   games  someone sat down at your board; a cup opponent opened a game you can take; your last opponent
+//          wants a rematch; your move, in a game without a clock
 //   cups   to the players in a tournament: half an hour before the start time its host picked, and when
 //          the host starts it (not to anyone on a self-chosen break)
+//   open   to everyone else: someone created a game and is still waiting for an opponent 15 seconds later.
+//          Not tournament games, not to anyone the stake isn't allowed for (a break, a freeze, a limit), and
+//          at most one every 5 minutes to each player
 //
 // Environment: KV_REST_API_URL, KV_REST_API_TOKEN (the same store as the website), VAPID_PUBLIC_KEY,
 // VAPID_PRIVATE_KEY (the website has the public one as NEXT_PUBLIC_VAPID_PUBLIC_KEY), VAPID_SUBJECT (the
 // site's https address, which push services contact if something goes wrong; default https://test.awaychess.com), CHAIN (monad for mainnet, localhost, testnet by default), RPC_URL,
 // CHESS_ADDRESS / TOURNAMENTS_ADDRESS / NAMES_ADDRESS, STATE_FILE, NOTIFY_INTERVAL_SECONDS (default 4),
-// NOTIFY_STARTS_SECONDS (how often start times are read from the store, default 60), NOTIFY_DRY_RUN=1 (log
-// instead of sending).
+// NOTIFY_STARTS_SECONDS (how often start times are read from the store, default 60), NOTIFY_OPEN_DELAY_SECONDS
+// (15) and NOTIFY_OPEN_EVERY_SECONDS (300) for waiting games, NOTIFY_DRY_RUN=1 (log instead of sending).
 //
 //   node --no-warnings tools/notify/notify.mjs
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,6 +32,7 @@ const extraAbi = parseAbi([
   "function get(uint256) view returns (address host, string name, uint256 stake, uint32 clockBase, uint32 clockIncrement, uint64 createdAt, uint256 firstGameId, bool started, address[] players)",
   "function getPrize(uint256) view returns (uint256 entryFee, uint8 prizeMode, uint64 deadline, uint256 pot, bool settled, bool cancelled, uint16 recorded, uint16[] playerPoints, uint256[] prizes)",
   "function namesOf(address[]) view returns (string[])",
+  "function stakeAllowed(address, uint256) view returns (bool)",
 ]);
 const EVENTS_ABI = [
   parseAbiItem("event GameCreated(uint256 indexed gameId, address indexed white, uint256 stake)"),
@@ -37,6 +41,9 @@ const EVENTS_ABI = [
 ];
 const STARTED = parseAbiItem("event Started(uint256 indexed id, uint256 firstGameId, uint64 deadline)");
 
+const OPEN_DELAY_MS = 15_000; // a game joined at once (a friend with the link) is nobody else's business
+const OPEN_EVERY_MS = 5 * 60_000; // at most one "game waiting" notification per player in this time
+const NO_STAKE = 39n; // the stake a no-stake tournament game carries (src/lib/tournaments.ts)
 const MAX_RANGE = 90n; // Monad's RPC answers getLogs for at most 100 blocks
 const RECENT_TOURNAMENTS = 20;
 
@@ -53,6 +60,63 @@ export function seatedMessage({ gameId, joinerName, creatorIsWhite }) {
     url: `/?game=${gameId}`,
     tag: `game-${gameId}`,
   };
+}
+
+/** "5 tUSD", "0.5 USDC"; the smallest stake is a no-stake game. */
+export function stakeText(stake, symbol, decimals = 6) {
+  if (BigInt(stake) <= NO_STAKE) return "no stake";
+  return `${(Number(stake) / 10 ** decimals).toFixed(2).replace(/\.?0+$/, "")} ${symbol}`;
+}
+
+/** Everyone else: a game is waiting for an opponent. One tag, so a newer one replaces the last on the device. */
+export function openGameMessage({ gameId, creatorName, stake, clock }) {
+  return {
+    title: `Game waiting: ${stake}, ${clock}`,
+    body: `${creatorName} is looking for an opponent. Tap to join.`,
+    url: `/?game=${gameId}`,
+    tag: "open-game",
+  };
+}
+
+/**
+ * Once per chain: devices signed up before "open" existed get it, so every player hears about waiting games
+ * until they switch it off. Returns how many devices changed.
+ */
+export async function addOpenTopic(run, k) {
+  const [first] = await run(["SET", `${k.all}:open-added`, "1", "NX"]);
+  if (first !== "OK") return 0;
+  const [players] = await run(["SMEMBERS", k.all]);
+  let changed = 0;
+  for (const p of players ?? []) {
+    const [list] = await run(["HGETALL", k.player(p)]);
+    for (let i = 0; i + 1 < (list?.length ?? 0); i += 2) {
+      try {
+        const device = JSON.parse(list[i + 1]);
+        if (!Array.isArray(device.topics) || device.topics.includes("open")) continue;
+        await run(["HSET", k.player(p), list[i], JSON.stringify({ ...device, topics: [...device.topics, "open"] })]);
+        changed++;
+      } catch {}
+    }
+  }
+  return changed;
+}
+
+const REMATCH_WINDOW = 3600; // seconds after a game's last move in which a new game at its stake is a rematch
+
+/**
+ * Whether a new game is a rematch, as the app reads it: the creator's previous game was a finished game at
+ * the same stake, within the last hour. Returns the opponent of that game, or null.
+ */
+export function rematchOf({ gameId, creator, stake, games, now }) {
+  const ZERO = "0x0000000000000000000000000000000000000000";
+  const mine = games.filter((g) => BigInt(g.id) < BigInt(gameId) && g.black !== ZERO && [lower(g.white), lower(g.black)].includes(lower(creator)));
+  const last = mine.reduce((m, g) => (m === null || g.id > m.id ? g : m), null);
+  if (!last || Number(last.status) !== STATUS.Finished || BigInt(last.stake) !== BigInt(stake) || now - last.lastMoveAt > REMATCH_WINDOW) return null;
+  return lower(last.white) === lower(creator) ? last.black : last.white;
+}
+
+export function rematchMessage({ gameId, creatorName }) {
+  return { title: `${creatorName} wants a rematch`, body: "Same stake, colours swapped. Tap to play.", url: `/?game=${gameId}`, tag: `game-${gameId}` };
 }
 
 export function cupGameMessage({ gameId, creatorName, cup }) {
@@ -178,6 +242,10 @@ function config() {
     startsEvery: Number(process.env.NOTIFY_STARTS_SECONDS ?? 60) * 1000,
     dryRun: process.env.NOTIFY_DRY_RUN === "1",
     testHost: process.env.CHAIN === "localhost" ? process.env.PUSH_TEST_HOST : undefined,
+    symbol: process.env.TOKEN_SYMBOL ?? (process.env.CHAIN === "monad" ? "USDC" : "tUSD"),
+    decimals: Number(process.env.TOKEN_DECIMALS ?? 6),
+    openDelay: Number(process.env.NOTIFY_OPEN_DELAY_SECONDS ?? OPEN_DELAY_MS / 1000) * 1000,
+    openEvery: Number(process.env.NOTIFY_OPEN_EVERY_SECONDS ?? OPEN_EVERY_MS / 1000) * 1000,
   };
 }
 
@@ -264,7 +332,16 @@ async function main() {
     } else if (ev.eventName === "GameCreated") {
       const creator = ev.args.white;
       const cups = (await runningCups()).filter((t) => t.players.some((p) => lower(p) === lower(creator)) && t.stake === ev.args.stake);
-      if (!cups.length) return;
+      if (!cups.length) {
+        // A rematch goes to the last opponent only; any other game, to everyone once it has waited a moment.
+        const { games: recent } = await readGames(c, Math.max(0, Number(id) - 200));
+        const opponent = rematchOf({ gameId: id, creator, stake: ev.args.stake, games: recent, now: Date.now() / 1000 });
+        if (opponent) {
+          const n = await games(opponent, rematchMessage({ gameId: id, creatorName: await nameOf(creator) }), 900);
+          if (n) log(`game ${id}: told ${short(opponent)} about the rematch`);
+        } else waiting.push({ id, creator, due: Date.now() + c.openDelay });
+        return;
+      }
       const from = Number(cups.reduce((m, t) => (t.firstGameId < m ? t.firstGameId : m), cups[0].firstGameId));
       const { games: all } = await readGames(c, from);
       for (const t of cups) {
@@ -280,6 +357,37 @@ async function main() {
       const mover = ev.args.player;
       const other = lower(mover) === lower(white) ? black : white;
       await games(other, yourMoveMessage({ gameId: id, moverName: await nameOf(mover) }), 86_400);
+    }
+  }
+
+  // Games just created, told to everyone else once they've waited OPEN_DELAY_MS without an opponent.
+  const waiting = [];
+  const lastOpen = new Map(); // player -> when they were last told about a waiting game
+  async function announceWaiting() {
+    while (waiting.length && waiting[0].due <= Date.now()) {
+      const { id, creator } = waiting.shift();
+      const [, , stake, , , status] = await read(c.chess, chessAbi, "getGame", [id]);
+      if (Number(status) !== STATUS.Open) continue;
+      const [base, increment] = await read(c.chess, chessAbi, "getClock", [id]);
+      const message = openGameMessage({
+        gameId: id,
+        creatorName: await nameOf(creator),
+        stake: stakeText(stake, c.symbol, c.decimals),
+        clock: Number(base) === 0 ? "no clock" : `${Number(base) / 60} + ${Number(increment)}`,
+      });
+      const [players] = await run(["SMEMBERS", k.all]);
+      let told = 0;
+      for (const p of players ?? []) {
+        if (lower(p) === lower(creator) || Date.now() - (lastOpen.get(p) ?? 0) < c.openEvery) continue;
+        // Not to anyone who couldn't take the seat: on a break, frozen, or the stake above their limit.
+        if (!(await read(c.chess, extraAbi, "stakeAllowed", [p, stake]).catch(() => false))) continue;
+        const n = await notify({ run, k, send, player: lower(p), topic: "open", message, ttl: 600, testHost: c.testHost, log });
+        if (n) {
+          lastOpen.set(p, Date.now());
+          told++;
+        }
+      }
+      log(`game ${id}: told ${told} player(s) it's waiting for an opponent`);
     }
   }
 
@@ -309,6 +417,8 @@ async function main() {
     }
   }
 
+  const added = await addOpenTopic(run, k).catch((e) => log(`could not add "new games" to existing sign-ups: ${e.message}`));
+  if (added) log(`"new games" switched on for ${added} existing device(s)`);
   log(`notifier watching ${c.chess} on chain ${c.chain.id}${c.dryRun ? " (dry run)" : ""}`);
   for (;;) {
     try {
@@ -329,6 +439,7 @@ async function main() {
         state.nextBlock = from.toString();
       }
       await remindCups();
+      await announceWaiting();
       save();
     } catch (e) {
       log(`pass failed: ${e.shortMessage ?? e.message}`);

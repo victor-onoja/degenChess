@@ -11,7 +11,7 @@ import ece from "http_ece";
 import * as webpush from "web-push";
 import { isPushEndpoint, keys } from "../../src/lib/pushShared.ts";
 import { STATUS } from "../risk/chain.mjs";
-import { cupOpponents, cupReminder, dueReminders, notify, reminderKey, seatedMessage } from "./notify.mjs";
+import { cupOpponents, cupReminder, dueReminders, notify, reminderKey, seatedMessage, addOpenTopic, openGameMessage, rematchMessage, rematchOf, stakeText } from "./notify.mjs";
 
 const A = "0xAAAA000000000000000000000000000000000001";
 const B = "0xBBBB000000000000000000000000000000000002";
@@ -188,4 +188,56 @@ test("a real push arrives encrypted for the device and signed with our key", asy
   const jwk = { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") };
   const ok = createVerify("SHA256").update(`${h}.${p}`).verify({ key: jwk, format: "jwk", dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"));
   assert.ok(ok, "signed with our VAPID key");
+});
+
+test("a waiting game: what everyone else is told", () => {
+  assert.equal(stakeText(5_000_000n, "tUSD"), "5 tUSD");
+  assert.equal(stakeText(2_500_000n, "USDC"), "2.5 USDC");
+  assert.equal(stakeText(39n, "tUSD"), "no stake");
+  assert.deepEqual(openGameMessage({ gameId: 7n, creatorName: "t_bob", stake: "5 tUSD", clock: "10 + 5" }), {
+    title: "Game waiting: 5 tUSD, 10 + 5",
+    body: "t_bob is looking for an opponent. Tap to join.",
+    url: "/?game=7",
+    tag: "open-game",
+  });
+});
+
+test("devices signed up before \"new games\" existed get it, once", async () => {
+  const k = keys(10143);
+  const db = new Map([
+    [k.all, new Set(["0xa", "0xb"])],
+    [k.player("0xa"), new Map([["d1", JSON.stringify({ topics: ["games", "cups"] })], ["d2", JSON.stringify({ topics: ["cups", "open"] })]])],
+    [k.player("0xb"), new Map([["d3", JSON.stringify({ topics: ["games"] })]])],
+  ]);
+  const run = async (...commands) =>
+    commands.map(([cmd, key, ...a]) => {
+      const v = db.get(key);
+      if (cmd === "SET") return v ? null : (db.set(key, a[0]), "OK");
+      if (cmd === "SMEMBERS") return [...(v ?? [])];
+      if (cmd === "HGETALL") return v ? [...v].flat() : [];
+      if (cmd === "HSET") return (v.set(a[0], a[1]), 1);
+      throw new Error(cmd);
+    });
+  assert.equal(await addOpenTopic(run, k), 2);
+  const topics = (p, d) => JSON.parse(db.get(k.player(p)).get(d)).topics;
+  assert.deepEqual([topics("0xa", "d1"), topics("0xa", "d2"), topics("0xb", "d3")], [["games", "cups", "open"], ["cups", "open"], ["games", "open"]]);
+  // Switched off afterwards, it stays off: the change is made once.
+  db.get(k.player("0xb")).set("d3", JSON.stringify({ topics: ["games"] }));
+  assert.equal(await addOpenTopic(run, k), 0);
+  assert.deepEqual(topics("0xb", "d3"), ["games"]);
+});
+
+test("a rematch: the creator's previous game, finished, same stake, within the hour", () => {
+  const [A, B, C] = ["0xAaaa000000000000000000000000000000000001", "0xbbbb000000000000000000000000000000000002", "0xcccc000000000000000000000000000000000003"];
+  const ZERO = "0x0000000000000000000000000000000000000000";
+  const now = 1_800_000_000;
+  const g = (id, white, black, status, stake = 1_000_000n, ago = 60) => ({ id, white, black, status, stake, lastMoveAt: now - ago });
+  const games = [g(1, A, C, 3, 1_000_000n, 7200), g(2, B, A, 3), g(3, C, ZERO, 1)];
+  assert.equal(rematchOf({ gameId: 4n, creator: A.toLowerCase(), stake: 1_000_000n, games, now }), B);
+  assert.equal(rematchOf({ gameId: 4n, creator: B, stake: 1_000_000n, games, now }), A);
+  assert.equal(rematchOf({ gameId: 4n, creator: A, stake: 5_000_000n, games, now }), null, "another stake");
+  assert.equal(rematchOf({ gameId: 4n, creator: A, stake: 1_000_000n, games: [g(2, B, A, 3, 1_000_000n, 5000)], now }), null, "too long ago");
+  assert.equal(rematchOf({ gameId: 4n, creator: A, stake: 1_000_000n, games: [g(2, B, A, 2)], now }), null, "still being played");
+  assert.equal(rematchOf({ gameId: 4n, creator: C, stake: 1_000_000n, games, now }), null, "their open game isn't a finished one");
+  assert.equal(rematchMessage({ gameId: 9n, creatorName: "t_bob" }).title, "t_bob wants a rematch");
 });

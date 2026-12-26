@@ -5,6 +5,7 @@ import { Info } from "./Info";
 const CHOICES: { topic: Topic; label: string; line: string }[] = [
   { topic: "games", label: "My games", line: "Someone sits down at your board, a cup opponent opens your game, or it's your move in a game without a clock." },
   { topic: "cups", label: "My tournaments", line: "30, 5 and 1 minute before one you joined starts, and when the host starts it." },
+  { topic: "open", label: "New games", line: "Someone created a game and is waiting for an opponent. At most one every 5 minutes, never above your stake limit." },
 ];
 
 const HOME_SCREEN = "On iPhone and iPad, notifications need Away Chess on your Home Screen: tap Share, then Add to Home Screen, open it from there and tap Sign in.";
@@ -26,7 +27,7 @@ export function NotificationsSection() {
     <section>
       {push.support === "ok" && (
         <>
-          <p className="soft text-sm">Only about your own games and the tournaments you join. We never send promotions.</p>
+          <p className="soft text-sm">Only about games and tournaments. We never send promotions.</p>
           <div className="mt-3 flex flex-col">
             {CHOICES.map((c) => (
               <div key={c.topic} className="flex min-h-[48px] items-center justify-between gap-3">

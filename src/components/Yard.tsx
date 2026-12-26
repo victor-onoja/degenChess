@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { parseEventLogs, parseUnits } from "viem";
 import { degenChessAbi } from "../contracts/abi";
 import { TOKEN_DECIMALS, TOKEN_SYMBOL } from "../config";
@@ -37,7 +37,18 @@ function parseStake(value: string): bigint | null {
 }
 
 /** Start a board: the stake and the clock, each a rank of squares. */
-function StartBoard({ onOpenGame, tournaments }: { onOpenGame: (id: bigint) => void; tournaments: ListedTournament[] }) {
+/** `create` and `onBlocked` let the empty Waiting list offer the same Create Game, with the choices made here. */
+function StartBoard({
+  onOpenGame,
+  tournaments,
+  create,
+  onBlocked,
+}: {
+  onOpenGame: (id: bigint) => void;
+  tournaments: ListedTournament[];
+  create: MutableRefObject<() => void>;
+  onBlocked: (blocked: boolean) => void;
+}) {
   const { address, returning, busy, sendMoney, gameKeyTopUp } = useDegenAccount();
   const { balance } = useTokenState();
   const [stakeInput, setStakeInput] = useState("1");
@@ -74,6 +85,10 @@ function StartBoard({ onOpenGame, tournaments }: { onOpenGame: (id: bigint) => v
   }
 
   const blocked = !hasAccount || !stakingAllowed || stake === null || short || overLimit || frozenFor > 0 || busy !== null;
+  useEffect(() => {
+    create.current = () => void createGame();
+  });
+  useEffect(() => onBlocked(blocked), [blocked, onBlocked]);
 
   return (
     <div className="yard__start">
@@ -149,7 +164,7 @@ function StartBoard({ onOpenGame, tournaments }: { onOpenGame: (id: bigint) => v
 
 type Tab = "open" | "live" | "done" | "mine";
 const TABS: { id: Tab; name: string; empty: string }[] = [
-  { id: "open", name: "Waiting", empty: "Nobody is waiting for an opponent. Start a board and send the link to someone." },
+  { id: "open", name: "Waiting", empty: "Nobody is waiting for an opponent." },
   { id: "live", name: "Live", empty: "No games are being played right now." },
   { id: "done", name: "Finished", empty: "No finished games yet." },
   { id: "mine", name: "Yours", empty: "You have not finished a game yet." },
@@ -180,6 +195,8 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
   // Whoever is waiting shows their verified chess.com rating, so you know who you are sitting down with.
   const { ratingOf } = useRatings(games.filter((g) => g.status === Status.Open).map((g) => g.white));
   const narrow = useNarrow();
+  const create = useRef<() => void>(() => undefined); // the Play panel's Create Game, for the empty Waiting list
+  const [createBlocked, setCreateBlocked] = useState(true);
   const [picked, setPicked] = useState<Tab | null>(null);
   const [page, setPage] = useState(0);
 
@@ -273,14 +290,18 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
 
   return (
     <div className="yard">
-      <StartBoard onOpenGame={onOpenGame} tournaments={tournaments} />
+      <StartBoard onOpenGame={onOpenGame} tournaments={tournaments} create={create} onBlocked={setCreateBlocked} />
       <div>
         <section className="mb-10">
           <div className="mb-3 flex items-baseline justify-between gap-4">
-            <h3 className="panel-title !mb-0">Tournaments</h3>
-            <Link className="link text-sm" href="/tournaments">
-              Start or join one
-            </Link>
+            <h3 className="panel-title !mb-0">
+              Tournaments <Info about="tournaments">A league where everyone plays everyone once, each game staked as usual.</Info>
+            </h3>
+            {tournaments.length > 0 && (
+              <Link className="link text-sm" href="/tournaments">
+                Start or join one
+              </Link>
+            )}
           </div>
           <TournamentTeaser />
         </section>
@@ -300,7 +321,18 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
           ))}
         </div>
 
-        {visible.length > 0 ? <div className="yard__boards">{visible.map(table)}</div> : <p className="soft max-w-md">{TABS.find((t) => t.id === tab)?.empty}</p>}
+        {visible.length > 0 ? (
+          <div className="yard__boards">{visible.map(table)}</div>
+        ) : (
+          <div className="max-w-md">
+            <p className="soft">{TABS.find((t) => t.id === tab)?.empty}</p>
+            {tab === "open" && (
+              <button className="act mt-4" disabled={createBlocked} onClick={() => create.current()}>
+                Create a game
+              </button>
+            )}
+          </div>
+        )}
 
         {pages > 1 && (
           <div className="mt-6 flex items-center gap-3">

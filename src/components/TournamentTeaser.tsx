@@ -14,13 +14,9 @@ export function TournamentTeaser() {
   if (loading) return <p className="soft">Looking for tournaments...</p>;
   if (list.length === 0)
     return (
-      <p className="soft">
-        A league where everyone plays everyone once, each game staked as usual.{" "}
-        <Link className="link" href="/tournaments">
-          Start the first one
-        </Link>
-        .
-      </p>
+      <Link className="act" href="/tournaments">
+        Start a tournament
+      </Link>
     );
   return (
     <ul className="facts">

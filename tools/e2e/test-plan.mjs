@@ -232,6 +232,7 @@ await A.page.locator('[data-square="e2"]').tap();
 await line([[A, "e2", "e4"], [B, "e7", "e5"], [A, "f1", "c4"], [B, "b8", "c6"], [A, "d1", "h5"], [B, "g8", "f6"], [A, "h5", "f7"]], both);
 void promptsBefore;
 await see("2.10", A, /Checkmate - you won\. The referee is settling the game/, { label: "A sees Checkmate - you won, the referee is settling" });
+for (const p of both) check("2.10", (await button(p, "Offer draw").count()) === 0 && (await button(p, "Resign").count()) === 0 && (await button(p, "Accept draw offer").count()) === 0, `${p === A ? "A" : "B"} has no Offer draw or Resign while the referee settles`);
 await owner.writeContract({ address: CHESS, abi: chessAbi, functionName: "arbitrate", args: [g.id, 1, false] });
 for (const p of both) await see("2.10", p, "Finished - White wins");
 let hud = await text(A);

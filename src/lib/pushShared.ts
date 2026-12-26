@@ -2,8 +2,9 @@
 // no imports, so Node can load it directly.
 
 /** What a player can be told about. games: someone sat down at your board, a cup opponent opened your
- * game, your move in a game without a clock. cups: a tournament you joined starts in 30 minutes, or has started. */
-export const TOPICS = ["games", "cups"] as const;
+ * game, your move in a game without a clock. cups: a tournament you joined starts soon, or has started.
+ * open: someone created a game and is waiting for an opponent (at most one every few minutes). */
+export const TOPICS = ["games", "cups", "open"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 /** Most devices one account keeps notifications on. A new one pushes out the oldest. */

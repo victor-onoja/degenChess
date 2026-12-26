@@ -523,6 +523,8 @@ export function GameView({
   // Not yet known (null) only waits; it never shows the "not offered here" message.
   const cannotStake = joinOverLimit || frozen || stakingAllowed === false;
 
+  // The board already shows the result and the referee will settle it: nothing left to offer or resign.
+  const settling = hasReferee && active && (illegalAt !== null || game.isCheckmate() || game.isDraw());
   let boardNotice: string | null = null;
   if (illegalAt !== null) {
     boardNotice = hasReferee
@@ -1032,7 +1034,7 @@ export function GameView({
                   Move gas is running low - top up
                 </button>
               )}
-              {drawOfferedByOpponent && (
+              {drawOfferedByOpponent && !settling && (
                 <button
                   className="act"
                   disabled={pending !== null}
@@ -1077,7 +1079,7 @@ export function GameView({
                   {timeDraw ? "Settle the draw" : "Claim win on timeout"}
                 </button>
               )}
-              {!flagFell && resignAsk && (
+              {!flagFell && !settling && resignAsk && (
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Resign this game?">
                 <p className="min-w-0 flex-1 text-sm font-bold">Resign? You lose this game.</p>
                 <button className="ghost" autoFocus onClick={() => setResignAsk(false)}>
@@ -1098,7 +1100,9 @@ export function GameView({
               {!flagFell && !resignAsk && (
               <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 soft truncate text-sm">
-                  {premoveText
+                  {settling
+                    ? "The referee is settling the game..."
+                    : premoveText
                     ? premoveText
                     : pending
                     ? `${pending}...`
@@ -1107,17 +1111,21 @@ export function GameView({
                       : `Waiting for ${label(opponent)} to move...`}
                 </p>
                 <ShareButton gameId={gameId} text={sharePitch} />
-                <button
-                  className="ghost"
-                  disabled={pending !== null || iOfferedDraw}
-                  onClick={() => sendGame("Offer draw", { ...chessContract, functionName: "offerDraw", args: [gameId] })}
-                >
-                  {iOfferedDraw ? "Draw offered" : "Offer draw"}
-                </button>
-                {/* Asked first, then confirmed with the passkey: resigning settles money. */}
-                <button className="act act--sm danger" disabled={pending !== null} onClick={() => setResignAsk(true)}>
-                  Resign
-                </button>
+                {!settling && (
+                  <>
+                    <button
+                      className="ghost"
+                      disabled={pending !== null || iOfferedDraw}
+                      onClick={() => sendGame("Offer draw", { ...chessContract, functionName: "offerDraw", args: [gameId] })}
+                    >
+                      {iOfferedDraw ? "Draw offered" : "Offer draw"}
+                    </button>
+                    {/* Asked first, then confirmed with the passkey: resigning settles money. */}
+                    <button className="act act--sm danger" disabled={pending !== null} onClick={() => setResignAsk(true)}>
+                      Resign
+                    </button>
+                  </>
+                )}
               </div>
               )}
             </>

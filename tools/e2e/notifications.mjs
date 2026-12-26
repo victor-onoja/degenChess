@@ -173,7 +173,7 @@ try {
   await a.page.getByText("We'll tell you when someone sits down.").waitFor({ timeout: 10000 });
   check((await a.page.getByRole("button", { name: "Notify me when someone sits down" }).count()) === 0, "the waiting screen has nothing to switch on");
   const stored = [...devicesOf(a.address).values()].map((v) => JSON.parse(v));
-  check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.sort().join() === "cups,games", "signing up stored the device for games and tournaments");
+  check(stored.length === 1 && stored[0].subscription.endpoint === subscription.endpoint && stored[0].topics.sort().join() === "cups,games,open", "signing up stored the device for games, tournaments and new games");
 
   step("Someone sits down: the notifier sends an encrypted push");
   const vapid = webpush.generateVAPIDKeys();
@@ -191,6 +191,8 @@ try {
     NODE_TLS_REJECT_UNAUTHORIZED: "0", // the stand-in push service's certificate (this child process only)
     NOTIFY_INTERVAL_SECONDS: "1",
     NOTIFY_STARTS_SECONDS: "1",
+    NOTIFY_OPEN_DELAY_SECONDS: "2",
+    NOTIFY_OPEN_EVERY_SECONDS: "15",
     STATE_FILE: join(dir, "notify-state.json"),
   };
   notifier = spawn(process.execPath, ["--no-warnings", "tools/notify/notify.mjs"], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -203,7 +205,8 @@ try {
   const url = new URL(a.page.url());
   await b.page.evaluate((to) => window.next.router.push(to), url.pathname + url.search); // keeps the tab unlocked
   await b.page.getByRole("button", { name: /^Join as Black/ }).first().click();
-  const push = await until(() => pushes[0], "a push");
+  // A's game may also have been announced to B as waiting before B sat down: find the "sat down" push.
+  const push = await until(() => pushes.find((p) => p.path === "/push/device-1" && read(p).title.endsWith("sat down")), "a push");
   const message = read(push);
   check(message.title.endsWith("sat down") && message.url === `/?game=${gameId}`, `it says who sat down and links to the game ("${message.title}")`);
   check(push.headers.authorization?.startsWith("vapid t=") && push.headers.authorization.includes(`k=${vapid.publicKey}`), "it is signed with our VAPID key");
@@ -222,6 +225,40 @@ try {
   const list = await until(async () => (await shown()).find((n) => n.tag === "other") && (await shown()), "a notification");
   check(list.some((n) => n.title === message.title && n.body === message.body), "a push about another game is shown with its title and text");
 
+  step("A new game waits for an opponent: everyone else is told, at most once in 5 minutes");
+  // B may have been told about A's first game: wait out the (shortened, 15-second) limit first.
+  await a.page.waitForTimeout(16000);
+  const waitingBefore = pushes.length;
+  const createGame = async () => {
+    await a.page.evaluate(() => window.next.router.push("/")); // keeps the tab unlocked
+    await a.page.getByRole("button", { name: "Create Game", exact: true }).click();
+    await a.page.waitForURL(/game=\d+/, { timeout: 60000 });
+    return a.page.url().match(/game=(\d+)/)[1];
+  };
+  const open1 = await createGame();
+  const toB = await until(() => pushes.slice(waitingBefore).find((p) => p.path === "/push/device-2"), "the waiting-game push");
+  const waitingMsg = read(toB);
+  check(/^Game waiting: 1 tUSD, 10 \+ 5$/.test(waitingMsg.title) && waitingMsg.url === `/?game=${open1}` && /is looking for an opponent/.test(waitingMsg.body), `B is told a game is waiting ("${waitingMsg.title}")`);
+  check(!pushes.slice(waitingBefore).some((p) => p.path === "/push/device-1"), "the creator isn't told about their own game");
+  const afterFirst = pushes.length;
+  await createGame();
+  await a.page.waitForTimeout(6000);
+  check(pushes.length === afterFirst, "a second game a moment later doesn't notify B again");
+
+  step("A rematch: the last opponent is told, and nobody else");
+  await a.page.evaluate((to) => window.next.router.push(to), `/?game=${gameId}`);
+  await a.page.getByRole("button", { name: "Open panel" }).click(); // the bottom panel is one line during play
+  await a.page.getByRole("button", { name: "Resign", exact: true }).click();
+  await a.page.getByRole("button", { name: "Yes, resign" }).click();
+  const rematchFrom = pushes.length;
+  await a.page.getByRole("button", { name: /^Rematch/ }).click({ timeout: 60000 });
+  await a.page.waitForURL((u) => u.searchParams.get("game") !== gameId, { timeout: 60000 });
+  const rematchId = new URL(a.page.url()).searchParams.get("game");
+  const rematch = read(await until(() => pushes.slice(rematchFrom).find((p) => p.path === "/push/device-2"), "the rematch push"));
+  check(rematch.title.endsWith("wants a rematch") && rematch.url === `/?game=${rematchId}`, `B is told ("${rematch.title}")`);
+  await a.page.waitForTimeout(5000);
+  check(pushes.slice(rematchFrom).filter((p) => p.path === "/push/device-2").length === 1, "and isn't also told it's a game waiting for anyone");
+
   step("The wallet's toggles change what the device is told about, and turn it off");
   await a.page.evaluate(() => window.next.router.push("/")); // keeps the tab unlocked
   await a.page.getByTitle("Add funds or send").click();
@@ -237,14 +274,18 @@ try {
   check((await is(games, true)) && (await is(cups, true)), "both switches are on");
   await cups.click();
   check(await is(cups, false), "tournaments switch off");
-  check(JSON.parse([...devicesOf(a.address).values()][0]).topics.join() === "games", "tournaments turned off on their own");
+  check(JSON.parse([...devicesOf(a.address).values()][0]).topics.sort().join() === "games,open", "tournaments turned off on their own");
   await cups.click();
   check(await is(cups, true), "and back on");
   await games.click();
   check(await is(games, false), "games switch off");
   await cups.click();
   check(await is(cups, false), "tournaments switch off too");
-  check(devicesOf(a.address).size === 0 && !(db.get("31337:push:all")?.has(a.address.toLowerCase())), "both off: the device is forgotten");
+  const fresh = a.page.getByRole("switch", { name: "New games" });
+  check((await is(fresh, true)) && devicesOf(a.address).size === 1, "new games is still on, so the device stays");
+  await fresh.click();
+  check(await is(fresh, false), "new games switch off");
+  check(devicesOf(a.address).size === 0 && !(db.get("31337:push:all")?.has(a.address.toLowerCase())), "all off: the device is forgotten");
 
   step("A tournament with a start time: the host picks it, and its players are reminded");
   const c = await player(3);
