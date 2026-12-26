@@ -48,6 +48,7 @@ services.
 | Quick pairing | Removed: no "Find an opponent", and `/api/seek` and `src/lib/seek.ts` are gone. Games are created and joined as before. | `5950bf2` |
 | Risk service | Logs every move and each player's rating (chess.com when linked, else from games here); still trial mode, so it never freezes from the anti-cheat. | `bf7ea7a`, `a3ce8ad` |
 | Risk service: launch policy | The anti-cheat service's Hold or worse freezes the account (`freeze`, at most 72 hours) until a person runs `clear` or `penalize`; if a freeze is refused by its cooldown, the player goes to level 0 instead. While the service is down, players with unchecked games go to level 0 (`setTrustTier`), the longest payout hold. Our own Stockfish check no longer freezes; collusion flags still do. Only the risk key's existing powers are used. | `f5cad34` |
+| Fair play: page focus and reports | `/api/focus` stores whether a player left the game page during their own move, signed by that game's game key (checked on-chain against `getGameKeys`), once per move. `/api/report` takes a report from either player of a finished game, signed by them, once per player per game. Both are kept in Upstash. The risk service reads them (new env `KV_REST_API_URL`/`TOKEN`). A focus flag goes on the record (no promotion) and never freezes. No new contract powers are used. | `bc93641` |
 
 ## Next audit (after launch): candidates
 
