@@ -180,6 +180,8 @@ const url2 = await createGame(desk, "3 + 2");
 await join(phone, url2);
 ply = 0;
 await move(desk, "e2", "e4", [desk, phone]);
+await move(phone, "e7", "e5", [desk, phone]);
+await move(desk, "g1", "f3", [desk, phone]); // each side's first move is free; Black's clock now runs
 // Move the chain past Black's flag, then bring each browser's clock to the chain's time.
 const chainNow = await chainTime(200);
 for (const p of [desk, phone]) {

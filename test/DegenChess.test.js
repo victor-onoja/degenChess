@@ -974,32 +974,90 @@ describe("DegenChess", () => {
       return { base, increment, whiteTime, blackTime };
     };
 
-    it("charges the mover for their thinking time and adds the increment", async () => {
+    it("charges the mover for their thinking time and adds the increment, from the third move", async () => {
       const f = await loadFixture(clockFixture);
       expect(await clock(f)).to.deep.equal({ base: 300, increment: 5, whiteTime: 300, blackTime: 300 });
+      // Each side's first move is free: the clocks start once both are at the board.
       await time.increase(40);
       await playSan(f, ["e4"]);
+      expect(await clock(f)).to.deep.equal({ base: 300, increment: 5, whiteTime: 300, blackTime: 300 });
+      await time.increase(60);
+      const game = new Chess();
+      game.move("e4");
+      await f.chess.write.makeMove([0n, encodeMove(game.move("e5"))], f.as(f.black));
+      expect(await clock(f)).to.deep.equal({ base: 300, increment: 5, whiteTime: 300, blackTime: 300 });
+      await time.increase(40);
+      await f.chess.write.makeMove([0n, encodeMove(game.move("Nf3"))], f.as(f.white));
       const afterWhite = await clock(f);
       expect(afterWhite.whiteTime).to.be.within(263, 265); // 300 - ~41 + 5
       expect(afterWhite.blackTime).to.equal(300);
       await time.increase(10);
-      const game = new Chess();
-      game.move("e4");
-      const m = game.move("e5");
-      await f.chess.write.makeMove([0n, encodeMove(m)], f.as(f.black));
+      await f.chess.write.makeMove([0n, encodeMove(game.move("Nc6"))], f.as(f.black));
       expect((await clock(f)).blackTime).to.be.within(293, 295);
     });
 
     it("a player whose clock ran out can't move, and the opponent claims the win", async () => {
       const f = await loadFixture(clockFixture);
-      await playSan(f, ["e4"]); // black on the clock with 300s
+      await playSan(f, ["e4", "e5", "Nf3"]); // black on the clock with 300s
       await expect(f.chess.write.claimTimeout([0n], f.as(f.white))).to.be.rejectedWith("TimeoutNotReached");
       await time.increase(301);
       await expect(
-        f.chess.write.makeMove([0n, encodeMove({ from: "e7", to: "e5" })], f.as(f.black))
+        f.chess.write.makeMove([0n, encodeMove({ from: "b8", to: "c6" })], f.as(f.black))
       ).to.be.rejectedWith("TimeExpired");
       await f.chess.write.claimTimeout([0n], f.as(f.white));
       expect((await gameInfo(f.chess)).result).to.equal(1); // WhiteWins
+    });
+
+    describe("first moves", () => {
+      it("no time runs out before both first moves: a win on time can't be claimed", async () => {
+        const f = await loadFixture(clockFixture);
+        await time.increase(3600);
+        await expect(f.chess.write.claimTimeout([0n], f.as(f.black))).to.be.rejectedWith("TimeoutNotReached");
+        await playSan(f, ["e4"]);
+        await time.increase(3600);
+        await expect(f.chess.write.claimTimeout([0n], f.as(f.white))).to.be.rejectedWith("TimeoutNotReached");
+      });
+
+      it("a missing first move: after the window either player calls it off and both stakes go back", async () => {
+        const f = await loadFixture(clockFixture);
+        await expect(f.chess.write.abortGame([0n], f.as(f.black))).to.be.rejectedWith("TimeoutNotReached");
+        await time.increase(Number(await f.chess.read.FIRST_MOVE_TIME()));
+        await expect(f.chess.write.abortGame([0n], f.as(f.stranger))).to.be.rejectedWith("NotPlayer");
+        const white = await f.link.read.balanceOf([f.white.account.address]);
+        const black = await f.link.read.balanceOf([f.black.account.address]);
+        await f.chess.write.abortGame([0n], f.as(f.black));
+        const g = await gameInfo(f.chess);
+        expect(g.status).to.equal(4); // Cancelled
+        expect(g.whiteBalance + g.blackBalance).to.equal(0n);
+        expect(await f.link.read.balanceOf([f.white.account.address])).to.equal(white + STAKE);
+        expect(await f.link.read.balanceOf([f.black.account.address])).to.equal(black + STAKE);
+        expect(await f.link.read.balanceOf([f.chess.address])).to.equal(0n);
+        await expect(f.chess.write.withdraw([0n], f.as(f.white))).to.be.rejectedWith("WrongStatus");
+        await expect(f.chess.write.abortGame([0n], f.as(f.white))).to.be.rejectedWith("WrongStatus");
+        const [wins, draws, losses] = await f.chess.read.stats([f.white.account.address]);
+        expect(wins + draws + losses).to.equal(0); // not a game on anyone's record
+      });
+
+      it("Black's first move has its own window, from White's; after both moves there is nothing to abort", async () => {
+        const f = await loadFixture(clockFixture);
+        await time.increase(100);
+        await playSan(f, ["e4"]);
+        await expect(f.chess.write.abortGame([0n], f.as(f.white))).to.be.rejectedWith("TimeoutNotReached");
+        await time.increase(Number(await f.chess.read.FIRST_MOVE_TIME()));
+        await f.chess.write.abortGame([0n], f.as(f.white));
+        expect((await gameInfo(f.chess)).status).to.equal(4);
+
+        const g = await loadFixture(clockFixture);
+        await playSan(g, ["e4", "e5"]);
+        await time.increase(3600);
+        await expect(g.chess.write.abortGame([0n], g.as(g.white))).to.be.rejectedWith("WrongStatus");
+      });
+
+      it("a game without a clock has no first-move window", async () => {
+        const f = await loadFixture(activeGameFixture);
+        await time.increase(3600);
+        await expect(f.chess.write.abortGame([0n], f.as(f.black))).to.be.rejectedWith("WrongStatus");
+      });
     });
 
     describe("out of time against too little to checkmate with", () => {

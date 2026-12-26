@@ -84,6 +84,8 @@ export function GameView({
     query: { enabled: !!address && info?.status === Status.Finished, refetchInterval: 30_000 },
   });
   const { data: moveTimeout } = useReadContract({ ...chessContract, functionName: "moveTimeout" });
+  // Contracts from v13 start the clocks after both first moves; older ones (no such constant) from the join.
+  const { data: firstMoveTime } = useReadContract({ ...chessContract, functionName: "FIRST_MOVE_TIME", query: { retry: false, staleTime: Infinity } });
   // The side the creator chose (0 white, 1 black, 2 random); it only matters until someone joins.
   const { data: creatorSide } = useReadContract({ ...chessContract, functionName: "getCreatorSide", args: [gameId] });
   // When a game this player is in ends while they are here, the result is reported to the team's
@@ -358,9 +360,15 @@ export function GameView({
   // Someone who is not one of the players this tournament game is waiting for: they may watch, not join.
   const notMySeat = seat !== null && !seat.awaited.some((p) => sameAddress(p, address));
   const sinceLastMove = active ? Math.max(now - Number(info.lastMoveAt), 0) : 0;
-  const clockLeft = { w: whiteTime - (turn === "w" ? sinceLastMove : 0), b: blackTime - (turn === "b" ? sinceLastMove : 0) };
+  // Before both first moves no clock runs; instead the side to move has FIRST_MOVE_TIME, after which either
+  // player can call the game off for a full refund.
+  const opening = active && clockOn && firstMoveTime !== undefined && history.length < 2;
+  const firstMoveLeft = opening ? Number(info.lastMoveAt) + Number(firstMoveTime) - now : 0;
+  const firstMoveLate = opening && myColor !== null && firstMoveLeft <= 0; // the game can be called off
+  const running = opening ? 0 : sinceLastMove;
+  const clockLeft = { w: whiteTime - (turn === "w" ? running : 0), b: blackTime - (turn === "b" ? running : 0) };
   // Seconds until the side to move loses on time.
-  const timeLeft = clockOn ? clockLeft[turn] : Number(info.lastMoveAt) + Number(moveTimeout ?? 0n) - now;
+  const timeLeft = opening ? Infinity : clockOn ? clockLeft[turn] : Number(info.lastMoveAt) + Number(moveTimeout ?? 0n) - now;
   const flagFell = active && timeLeft <= 0;
   // Out of time against someone who could not have checkmated: the contract makes it a draw.
   const timeDraw = !canMate(game, turn === "w" ? "b" : "w");
@@ -596,6 +604,13 @@ export function GameView({
     return sendMoney(timeDraw ? "Settle the draw" : "Claim win on timeout", () => [call]);
   }
 
+  /** Call off a game whose first move didn't come in time: from the game key when it can pay, else the passkey. */
+  function abortGame() {
+    const call = { ...chessContract, functionName: "abortGame", args: [gameId] } as const;
+    if (keyReady && keyCanClaim) return sendGame("Call off the game", call);
+    return sendMoney("Call off the game", () => [call]);
+  }
+
   const moneyCall = (label: string, functionName: string) =>
     sendMoney(label, () => [{ ...chessContract, functionName, args: [gameId] }]);
   const topUpCall = (label: string) =>
@@ -624,9 +639,9 @@ export function GameView({
   soundless.current = mode !== "2d" || viewing;
   // The one-line dock is only used mid-game when nothing needs the player's attention.
   const needsAttention =
-    !(active && myColor && keyReady) || boardNotice !== null || lowMoveGas || drawOfferedByOpponent || flagFell;
+    !(active && myColor && keyReady) || boardNotice !== null || lowMoveGas || drawOfferedByOpponent || flagFell || firstMoveLate;
   const slimDock = !dockOpen && !needsAttention;
-  needsYou.current = boardNotice !== null || drawOfferedByOpponent || flagFell || !active;
+  needsYou.current = boardNotice !== null || drawOfferedByOpponent || flagFell || firstMoveLate || !active;
 
   return (
     <div className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-[var(--field-deep)]">
@@ -771,7 +786,9 @@ export function GameView({
               <span className="soft">
                 {" "}
                 &middot; ply {history.length + 1}
-                {clockOn
+                {opening
+                  ? " · the clocks start after both first moves"
+                  : clockOn
                   ? timeLeft <= 0
                     ? " · out of time"
                     : ` · +${clockIncrement}s per move`
@@ -838,7 +855,11 @@ export function GameView({
                   ? premoveText
                 : pending
                   ? `${pending}...`
-                  : `${myTurn ? "Your move" : `Waiting for ${label(opponent)}`}${lastMove ? ` · last ${lastMove.san}` : ""}`}
+                  : opening
+                    ? myTurn
+                      ? `Your first move: ${formatDuration(firstMoveLeft)} left`
+                      : `${label(opponent)} has ${formatDuration(firstMoveLeft)} for their first move`
+                    : `${myTurn ? "Your move" : `Waiting for ${label(opponent)}`}${lastMove ? ` · last ${lastMove.san}` : ""}`}
             </p>
             {premove ? (
               <button className="ghost" onClick={() => setPremove(null)}>
@@ -1016,6 +1037,23 @@ export function GameView({
                   Accept draw offer
                 </button>
               )}
+              {opening && myColor && firstMoveLeft > 0 && (
+                <p className="text-center text-sm">
+                  {myTurn ? `Your first move: ${formatDuration(firstMoveLeft)} left.` : `${label(opponent)} has ${formatDuration(firstMoveLeft)} for their first move.`}{" "}
+                  <Info about="first moves">
+                    The clocks start once both players have moved. If a first move doesn&apos;t come within{" "}
+                    {formatDuration(Number(firstMoveTime))}, either player can call the game off and both stakes go back.
+                  </Info>
+                </p>
+              )}
+              {firstMoveLate && (
+                <div className="text-center">
+                  <p className="text-sm">{myTurn ? "You didn't make your first move in time. You can still move, or call it off." : `${label(opponent)} hasn't made their first move.`}</p>
+                  <button className="act mt-2" disabled={pending !== null} onClick={() => void abortGame().then(() => refreshGame())}>
+                    {pending ?? "Call it off & refund both"}
+                  </button>
+                </div>
+              )}
               {flagFell && (
                 <div className="text-center">
                   <p className="text-lg font-bold">{timeDraw ? "Out of time: a draw" : myTurn ? "You ran out of time" : `${label(opponent)} ran out of time`}</p>
@@ -1158,7 +1196,11 @@ export function GameView({
             </div>
           )}
 
-          {info.status === Status.Cancelled && <p className="text-sm">This game was cancelled and refunded.</p>}
+          {info.status === Status.Cancelled && (
+            <p className="text-sm">
+              {info.black === ZERO_ADDRESS ? "This game was cancelled and refunded." : "Called off: a first move didn't come in time. Both stakes went back."}
+            </p>
+          )}
           {myColor === null && info.status === Status.Active && (
             <div className="flex items-center gap-2">
               <p className="soft min-w-0 flex-1 text-sm">You are spectating.</p>

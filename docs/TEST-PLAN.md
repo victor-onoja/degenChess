@@ -170,7 +170,7 @@ Laptop (B): lock and reload
 Phone (A)
 
 - [ ] 7.1 Create a game: Stake **1**, Clock **3 + 2**, Play as **White**. B joins.
-- [ ] 7.2 A plays `e2 → e4`. **B does nothing.** Both clocks are visible; Black's counts down.
+- [ ] 7.2 Before anyone moves, both clocks stand at 3:00 and B sees that A has 2 minutes for a first move. A plays `e2 → e4`, B `e7 → e5`: the clocks still stand. A plays `g1 → f3`. **B does nothing.** Black's clock now counts down.
 - [ ] 7.3 **(by ear)** Under 10 seconds, B hears a low-time warning line.
 - [ ] 7.4 At 0:00, B's panel says **You ran out of time** and "t_alice wins on time.", with no Resign and no Offer draw. A's panel says "t_bob ran out of time".
 - [ ] 7.5 Within a few seconds, without pressing anything (**Claim win on timeout** is there as a backup). Result: **Finished - White wins**, White 1.95.

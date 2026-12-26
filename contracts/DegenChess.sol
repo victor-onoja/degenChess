@@ -63,6 +63,7 @@ contract DegenChess is ReentrancyGuard {
         uint256 board; // 64 squares x 4 bits, square 0 = a1, 63 = h8
         uint64 lastMoveAt;
         // Chess clock, in seconds. clockBase == 0 means no clock: each move just has `moveTimeout`.
+        // The clocks start after each side's first move; until then `FIRST_MOVE_TIME` applies (see `abortGame`).
         uint32 clockBase;
         uint32 clockIncrement; // added to a player's clock after each of their moves
         uint32 whiteTime; // time left when that player's turn last started
@@ -136,6 +137,10 @@ contract DegenChess is ReentrancyGuard {
     /// @notice Referral earnings waiting to be withdrawn.
     mapping(address => uint256) public referralEarnings;
     uint256 public immutable moveTimeout;
+    /// @notice In a game with a clock, how long each side has for its first move. The clocks only start once
+    ///         both have moved, so a player who isn't at the board yet when someone joins loses no time; if a
+    ///         first move doesn't come in this window, either player can call `abortGame` for a full refund.
+    uint256 public constant FIRST_MOVE_TIME = 2 minutes;
     uint256 public immutable initialBoard;
 
     mapping(uint256 => Game) internal games;
@@ -172,6 +177,7 @@ contract DegenChess is ReentrancyGuard {
 
     event GameCreated(uint256 indexed gameId, address indexed white, uint256 stake);
     event GameCancelled(uint256 indexed gameId);
+    event GameAborted(uint256 indexed gameId, address indexed by);
     event PlayerJoined(uint256 indexed gameId, address indexed black);
     event GameKeySet(uint256 indexed gameId, address indexed player, address key);
     event MoveMade(uint256 indexed gameId, address indexed player, uint16 move, uint8 captured, uint256 value);
@@ -354,8 +360,9 @@ contract DegenChess is ReentrancyGuard {
         address mover = _playerFor(g, msg.sender);
         if (mover == address(0) || mover != (whiteToMove ? g.white : g.black)) revert NotYourTurn();
 
-        if (g.clockBase != 0) {
+        if (g.clockBase != 0 && g.moves.length >= 2) {
             // Charge the mover for the time since the previous move; a fallen flag can't move.
+            // Each side's first move is free: the clocks start once both players are at the board.
             uint256 elapsed = block.timestamp - g.lastMoveAt;
             uint32 left = whiteToMove ? g.whiteTime : g.blackTime;
             if (elapsed >= left) revert TimeExpired();
@@ -444,9 +451,35 @@ contract DegenChess is ReentrancyGuard {
         bool draw = !_canMate(g.board, whiteToMove ? BLACK : 0);
         address caller = _playerFor(g, msg.sender);
         if (caller != waiting && (!draw || caller == address(0))) revert NotPlayer();
+        // No clock runs before both first moves; a missing first move ends in `abortGame` instead.
+        if (g.clockBase != 0 && g.moves.length < 2) revert TimeoutNotReached();
         uint256 limit = g.clockBase != 0 ? (whiteToMove ? g.whiteTime : g.blackTime) : moveTimeout;
         if (block.timestamp < g.lastMoveAt + limit) revert TimeoutNotReached();
         _finish(_gameId, draw ? Result.Draw : whiteToMove ? Result.BlackWins : Result.WhiteWins, false);
+    }
+
+    /// @notice A game with a clock whose next first move hasn't come within `FIRST_MOVE_TIME`: it is called
+    ///         off and both stakes go back, with no fee and nothing on either record. No piece can have been
+    ///         taken before Black's first move, so each player gets exactly their stake. Either player (or
+    ///         their game key) can call it. A cancelled game never counts in a tournament, so the pair can
+    ///         play again.
+    function abortGame(uint256 _gameId) external nonReentrant {
+        Game storage g = games[_gameId];
+        if (g.status != Status.Active || g.clockBase == 0 || g.moves.length >= 2) revert WrongStatus();
+        if (_playerFor(g, msg.sender) == address(0)) revert NotPlayer();
+        if (block.timestamp < g.lastMoveAt + FIRST_MOVE_TIME) revert TimeoutNotReached();
+        g.status = Status.Cancelled;
+        g.drawOfferedBy = address(0);
+        g.endedAt = uint64(block.timestamp);
+        uint256 toWhite = g.whiteBalance;
+        uint256 toBlack = g.blackBalance;
+        g.whiteBalance = 0;
+        g.blackBalance = 0;
+        g.whiteWithdrawn = true;
+        g.blackWithdrawn = true;
+        emit GameAborted(_gameId, _playerFor(g, msg.sender));
+        paymentToken.safeTransfer(g.white, toWhite);
+        paymentToken.safeTransfer(g.black, toBlack);
     }
 
     function offerDraw(uint256 _gameId) external nonReentrant {

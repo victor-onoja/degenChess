@@ -385,7 +385,8 @@ await go(B, g.url);
 await press(B, /^Join as Black/);
 await B.page.getByText("White to move").first().waitFor({ timeout: 60000 });
 await idle(B);
-await line([[A, "e2", "e4"]], both);
+// Each side's first move is free: the clocks start after both, so Black's runs from White's second move.
+await line([[A, "e2", "e4"], [B, "e7", "e5"], [A, "g1", "f3"]], both);
 const now = await chainTime(200);
 for (const p of both) {
   await p.page.clock.setSystemTime(now * 1000);
