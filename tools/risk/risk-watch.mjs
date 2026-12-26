@@ -62,9 +62,14 @@ const gameLink = (id) => `${APP_URL}/?game=${id}`;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function loadState() {
-  const empty = { cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 } };
+  const empty = { chess: t.chess, cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 } };
   if (!existsSync(STATE_FILE)) return empty;
   const s = JSON.parse(readFileSync(STATE_FILE, "utf8"));
+  // Game numbers start again at 0 on a new game contract: what was kept about the old one would skip them.
+  if ((s.chess ?? "").toLowerCase() !== (t.chess ?? "").toLowerCase()) {
+    log(`new game contract ${t.chess}: starting a fresh record`);
+    return empty;
+  }
   s.finished = s.finished.map((g) => ({ ...g, stake: BigInt(g.stake) }));
   return { ...empty, ...s };
 }
