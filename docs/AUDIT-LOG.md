@@ -44,7 +44,7 @@ services.
 | Claiming on time | When the game key can't pay the gas, the claim is sent from the money key (passkey prompt). Same contract call. | `680fde9` |
 | No-stake tournaments | "None" stake per game creates tournaments with the 39-unit stake; refused in the app without a prize pot. | `680fde9` |
 | Usernames | The app no longer offers a rename (the contract change is #1 above). | `680fde9` |
-| Quick pairing | Removed: no "Find an opponent", and `/api/seek` and `src/lib/seek.ts` are gone. Games are created and joined as before. | (this commit) |
+| Quick pairing | Removed: no "Find an opponent", and `/api/seek` and `src/lib/seek.ts` are gone. Games are created and joined as before. | `5950bf2` |
 | Risk service | Logs every move and each player's rating (chess.com when linked, else from games here); still trial mode, so it never freezes from the anti-cheat. | `bf7ea7a`, `a3ce8ad` |
 
 ## Next audit (after launch): candidates
