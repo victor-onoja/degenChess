@@ -164,7 +164,8 @@ try {
   const a = await player(1, { push: true });
   const b = await player(2, { push: true });
   for (const p of [a, b]) await p.page.getByRole("button", { name: /^5 \+ 3/ }).first().click();
-  await a.page.getByRole("button", { name: "Find an opponent", exact: true }).click();
+  await a.page.getByRole("button", { name: "White", exact: true }).click();
+  await a.page.getByRole("button", { name: "Create Game", exact: true }).click();
   await a.page.waitForURL(/game=\d+/, { timeout: 60000 });
   const gameId = a.page.url().match(/game=(\d+)/)[1];
   await a.page.getByText("Notifications on", { exact: true }).waitFor({ timeout: 60000 });
@@ -199,8 +200,9 @@ try {
   await until(() => notifierLog.includes("notifier watching"), "the notifier to start", 20000).catch((e) => {
     throw new Error(`${e.message}\n${notifierLog}`);
   });
-  await b.page.getByRole("button", { name: "Find an opponent", exact: true }).click();
-  await b.page.waitForURL(new RegExp(`game=${gameId}\\b`), { timeout: 60000 });
+  const url = new URL(a.page.url());
+  await b.page.evaluate((to) => window.next.router.push(to), url.pathname + url.search); // keeps the tab unlocked
+  await b.page.getByRole("button", { name: /^Join as Black/ }).first().click();
   const push = await until(() => pushes[0], "a push");
   const message = read(push);
   check(message.title.endsWith("sat down") && message.url === `/?game=${gameId}`, `it says who sat down and links to the game ("${message.title}")`);
@@ -224,17 +226,24 @@ try {
   await a.page.evaluate(() => window.next.router.push("/")); // keeps the tab unlocked
   await a.page.getByTitle("Add funds or send").click();
   await a.page.getByRole("dialog").getByRole("button", { name: "Notifications", exact: true }).click();
-  const games = a.page.getByRole("button", { name: /^My games: on/ });
+  // Each topic is a switch: aria-checked says whether it is on.
+  const games = a.page.getByRole("switch", { name: "My games" });
+  const cups = a.page.getByRole("switch", { name: "My tournaments" });
+  const is = async (sw, on) => {
+    for (let i = 0; i < 60 && (await sw.getAttribute("aria-checked")) !== String(on); i++) await a.page.waitForTimeout(500);
+    return (await sw.getAttribute("aria-checked")) === String(on);
+  };
   await games.waitFor({ timeout: 30000 });
-  await a.page.getByRole("button", { name: /^My tournaments: on/ }).click();
-  await a.page.getByRole("button", { name: /^My tournaments: off/ }).waitFor({ timeout: 30000 });
+  check((await is(games, true)) && (await is(cups, true)), "both switches are on");
+  await cups.click();
+  check(await is(cups, false), "tournaments switch off");
   check(JSON.parse([...devicesOf(a.address).values()][0]).topics.join() === "games", "tournaments turned off on their own");
-  await a.page.getByRole("button", { name: /^My tournaments: off/ }).click();
-  await a.page.getByRole("button", { name: /^My tournaments: on/ }).waitFor({ timeout: 30000 });
+  await cups.click();
+  check(await is(cups, true), "and back on");
   await games.click();
-  await a.page.getByRole("button", { name: /^My games: off/ }).waitFor({ timeout: 30000 });
-  await a.page.getByRole("button", { name: /^My tournaments: on/ }).click();
-  await a.page.getByRole("button", { name: /^My tournaments: off/ }).waitFor({ timeout: 30000 });
+  check(await is(games, false), "games switch off");
+  await cups.click();
+  check(await is(cups, false), "tournaments switch off too");
   check(devicesOf(a.address).size === 0 && !(db.get("31337:push:all")?.has(a.address.toLowerCase())), "both off: the device is forgotten");
 
   step("A tournament with a start time: the host picks it, and its players are reminded");

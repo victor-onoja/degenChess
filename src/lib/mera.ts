@@ -100,7 +100,8 @@ export function forgetCredentialHint() {
 export function passkeyErrorMessage(e: unknown): string {
   if (isMeraError(e)) {
     if (e.code === "PRF_UNAVAILABLE") {
-      return "This passkey provider can't derive keys (no PRF support). Try iCloud Keychain, Google Password Manager or 1Password.";
+      // Safari can't do this with a passkey from another phone (the QR code); Chrome can.
+      return "This browser couldn't get your keys from that passkey. On a laptop, use Chrome and scan the QR code with the phone that holds it, or a passkey saved in iCloud Keychain, Google Password Manager or 1Password.";
     }
     if (e.code === "PASSKEY_OPERATION_FAILED") return "Passkey prompt was cancelled or failed.";
     return e.message;

@@ -13,7 +13,6 @@ import { useRatings } from "../lib/ratings";
 import { Rated } from "./Rated";
 import { withApproval } from "../lib/stake";
 import { REGION_MESSAGE, useStakingAllowed } from "../lib/region";
-import { markSeeking, openSeeks, useSeeks } from "../lib/seek";
 import { type ListedTournament, noStake, tournamentSeat, useTournamentList } from "../lib/tournaments";
 import { useWatcherCounts } from "../lib/watchers";
 import { Icon } from "./Icon";
@@ -38,7 +37,7 @@ function parseStake(value: string): bigint | null {
 }
 
 /** Start a board: the stake and the clock, each a rank of squares. */
-function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigint) => void; seeks: ListedGame[]; tournaments: ListedTournament[] }) {
+function StartBoard({ onOpenGame, tournaments }: { onOpenGame: (id: bigint) => void; tournaments: ListedTournament[] }) {
   const { address, returning, busy, sendMoney, gameKeyTopUp } = useDegenAccount();
   const { balance } = useTokenState();
   const [stakeInput, setStakeInput] = useState("1");
@@ -54,7 +53,6 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
   const capped = isCapped(limits);
   const overLimit = stake !== null && capped && stake > limits!.maxStake;
   const frozenFor = limits ? limits.frozenUntil - Math.floor(Date.now() / 1000) : 0;
-  const sameSeeks = seeks.filter((g) => g.stake === stake && g.clock === describeClock(control.base, control.increment)).length;
   const custom = !STAKE_PRESETS.includes(stakeInput);
 
   async function createGame() {
@@ -75,28 +73,6 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
     if (created) onOpenGame(created.args.gameId);
   }
 
-  /** Sit down with whoever is waiting for this stake and clock, or open a board for the next person who is. */
-  async function findOpponent() {
-    if (stake === null) return;
-    const receipt = await sendMoney(`Stake ${stakeInput} ${TOKEN_SYMBOL} & find an opponent`, async (id) => {
-      const value = await gameKeyTopUp(id.gameKey);
-      const waiting = (await openSeeks(id.address)).find((g) => g.stake === stake && g.clock === describeClock(control.base, control.increment));
-      // White or Black, never the contract's coin flip: that is how a tournament game is recognised.
-      const colour = flipCoin();
-      const open = { ...chessContract, functionName: "createGameAs", args: [stake, id.gameKey, control.base, control.increment, colour], value };
-      return withApproval(
-        id.address,
-        stake,
-        waiting ? { ...chessContract, functionName: "joinGame", args: [waiting.id, id.gameKey], value, orElse: open } : open
-      );
-    });
-    if (!receipt) return;
-    const [opened] = parseEventLogs({ abi: degenChessAbi, logs: receipt.logs, eventName: "GameCreated" });
-    const [joined] = parseEventLogs({ abi: degenChessAbi, logs: receipt.logs, eventName: "PlayerJoined" });
-    if (opened) markSeeking(opened.args.gameId);
-    if (opened ?? joined) onOpenGame((opened ?? joined).args.gameId);
-  }
-
   const blocked = !hasAccount || !stakingAllowed || stake === null || short || overLimit || frozenFor > 0 || busy !== null;
 
   return (
@@ -104,9 +80,9 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
       <h3 className="panel-title">
         Play{" "}
         <Info about="playing">
-          Each piece carries a share of the stake; take it and its share is yours. Your opponent stakes the same. Find an
-          opponent seats you with the next player who wants the same stake and clock; Create Game gives you a link to send a
-          friend. Staking asks for your passkey, moves never do. A won game pays a {formatBps(fee)} fee; draws are free.
+          Each piece carries a share of the stake; take it and its share is yours. Your opponent stakes the same. Create
+          Game gives you a link to send; the game is also listed under Waiting for anyone to join. Staking asks for your
+          passkey, moves never do. A won game pays a {formatBps(fee)} fee; draws are free.
         </Info>
       </h3>
 
@@ -141,17 +117,8 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
         ))}
       </div>
 
-      <button onClick={findOpponent} disabled={blocked} className="act w-full">
-        {busy ?? (hasAccount ? "Find an opponent" : "Press Play now to get started")}
-      </button>
-      {sameSeeks > 0 && (
-        <p className="mt-2 text-sm" style={{ color: "var(--gold)" }}>
-          Someone is waiting for this game right now.
-        </p>
-      )}
-
-      <p id="side-label" className="field-label mt-6">
-        Or invite a friend
+      <p id="side-label" className="field-label">
+        Play as
       </p>
       <div className="rank mb-4" role="group" aria-labelledby="side-label">
         {["White", "Black", "Random"].map((name, i) => (
@@ -161,8 +128,8 @@ function StartBoard({ onOpenGame, seeks, tournaments }: { onOpenGame: (id: bigin
         ))}
       </div>
 
-      <button onClick={createGame} disabled={blocked} className="act act--bone w-full">
-        Create Game
+      <button onClick={createGame} disabled={blocked} className="act w-full">
+        {busy ?? (hasAccount ? "Create Game" : "Press Play now to get started")}
       </button>
       {/* Only what stops the buttons working is spelled out; everything else is behind the "i" above. */}
       {(stakingAllowed === false || frozenFor > 0 || overLimit || short) && (
@@ -209,8 +176,7 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
   const { address } = useDegenAccount();
   const { games } = useRecentGames();
   const { list: tournaments } = useTournamentList(12);
-  const seeks = useSeeks(address);
-  const { label } = useNames([...games.flatMap((g) => [g.white, g.black]), ...seeks.map((g) => g.white)]);
+  const { label } = useNames(games.flatMap((g) => [g.white, g.black]));
   // Whoever is waiting shows their verified chess.com rating, so you know who you are sitting down with.
   const { ratingOf } = useRatings(games.filter((g) => g.status === Status.Open).map((g) => g.white));
   const narrow = useNarrow();
@@ -307,7 +273,7 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
 
   return (
     <div className="yard">
-      <StartBoard onOpenGame={onOpenGame} seeks={seeks} tournaments={tournaments} />
+      <StartBoard onOpenGame={onOpenGame} tournaments={tournaments} />
       <div>
         <section className="mb-10">
           <div className="mb-3 flex items-baseline justify-between gap-4">
@@ -318,21 +284,6 @@ export function Yard({ onOpenGame }: { onOpenGame: (id: bigint) => void }) {
           </div>
           <TournamentTeaser />
         </section>
-        {/* Players at their boards this minute, whatever they asked for: one tap to sit down with them. */}
-        {seeks.length > 0 && (
-          <section className="mb-6" aria-label="Looking for an opponent now">
-            <p className="field-label">Looking for an opponent now</p>
-            <div className="flex flex-wrap gap-2">
-              {seeks.slice(0, 6).map((g) => (
-                <button key={g.id.toString()} className="ghost" onClick={() => onOpenGame(g.id)}>
-                  <span className="amount">{noStake(g.stake) ? "No stake" : `${formatToken(g.stake)} ${TOKEN_SYMBOL}`}</span>
-                  <span>{g.clock === "No clock" ? "no clock" : g.clock}</span>
-                  <span className="soft font-medium">{label(g.white)}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
         <div className="mb-5 grid grid-flow-col auto-cols-fr gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
           {tabs.map((t) => (
             <button

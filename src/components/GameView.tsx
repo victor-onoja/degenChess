@@ -8,7 +8,6 @@ import { IS_MAINNET, TOKEN_SYMBOL } from "../config";
 import { useDegenAccount } from "../lib/account";
 import { chessContract, formatWait, isCapped, POLL_MS, Result, Status, toGameInfo, useFeeBps, useLimits } from "../lib/contract";
 import { useLiveGame } from "../lib/live";
-import { isSeeking, markSeeking, openSeeks, useSeekBeat, useSeeks } from "../lib/seek";
 import { canMate, encodeMove, replay } from "../lib/moves";
 import { castleTarget, kingSquare, premoveTargets, resolvePremove, type Premove } from "../lib/premove";
 import { describeClock, formatClock, useNow } from "../lib/clock";
@@ -106,14 +105,7 @@ export function GameView({
     info?.status === Status.Open
       ? tournamentSeat({ id: gameId, white: info.white, stake: info.stake, creatorSide: Number(creatorSide ?? 0), clock: describeClock(clock?.[0] ?? 0, clock?.[1] ?? 0) }, tournaments)
       : null;
-  // Waiting for anyone to sit down (quick pairing): say so for as long as this page is open. If two people
-  // started looking at the same moment, both opened a board; the newer one is offered the older one's seat.
-  const [seeker, setSeeker] = useState(false);
-  useEffect(() => setSeeker(isSeeking(gameId)), [gameId]);
-  const seeking = seeker && info?.status === Status.Open && mySide === "w";
-  useSeekBeat(gameId, seeking);
-  const seeks = useSeeks(address, seeking);
-  const { label } = useNames([info?.white, info?.black, ...(seat?.awaited ?? []), ...seeks.map((g) => g.white)]);
+  const { label } = useNames([info?.white, info?.black, ...(seat?.awaited ?? [])]);
   const seatNames = (seat?.awaited ?? []).map(label).join(" or ");
   // chess.com ratings the players have verified, shown after their names.
   const { ratingOf } = useRatings([info?.white, info?.black]);
@@ -612,26 +604,6 @@ export function GameView({
     ]);
   const hasAccount = !!address || account.returning;
 
-  const older = seeks.find((g) => g.id < gameId && g.stake === info.stake && g.clock === describeClock(clockBase, clockIncrement));
-  /** Leave this board (the stake comes back) and take the seat at the older one, in one confirmation. */
-  async function switchSeat(to: bigint) {
-    const receipt = await sendMoney("Join the other player", async (id) => {
-      const value = await gameKeyTopUp(id.gameKey);
-      const again = { ...chessContract, functionName: "createGameAs", args: [info!.stake, id.gameKey, clockBase, clockIncrement, Number(creatorSide ?? 0)], value };
-      // If they have gone or someone else sat down first, go back to waiting rather than to nothing.
-      const there = (await openSeeks(id.address)).some((g) => g.id === to);
-      if (!there) throw new Error("they have just been seated. Still looking for you");
-      return [
-        { ...chessContract, functionName: "cancelGame", args: [gameId] },
-        { ...chessContract, functionName: "joinGame", args: [to, id.gameKey], value, orElse: again },
-      ];
-    });
-    if (!receipt) return;
-    const [opened] = parseEventLogs({ abi: degenChessAbi, logs: receipt.logs, eventName: "GameCreated" });
-    if (opened) markSeeking(opened.args.gameId);
-    onOpenGame(opened ? opened.args.gameId : to);
-  }
-
   // An open game the opponent created after this one, for the same stake: their rematch offer.
   const rematch =
     laterIds
@@ -959,19 +931,12 @@ export function GameView({
           {info.status === Status.Open && myColor === "w" && (
             <>
               <p className="text-sm">
-                {seeking ? `Looking for an opponent at ${stakeText}, ${describeClock(clockBase, clockIncrement).toLowerCase()}.` : "Waiting for an opponent."}{" "}
+                Waiting for an opponent.{" "}
                 <Info about="waiting">
-                  {seeking
-                    ? "Keep this page open: you'll hear a sound when someone sits down."
-                    : "Send them the link: they can sit down in one tap. Cancel & Refund gives your stake back while nobody has joined."}
+                  Send them the link: they can sit down in one tap. Cancel & Refund gives your stake back while nobody has joined.
                 </Info>
               </p>
               <NotifyMe topic="games" ask="Notify me when someone sits down" on="We'll tell you when someone sits down." />
-              {older && (
-                <button className="act" disabled={pending !== null} onClick={() => void switchSeat(older.id)}>
-                  {pending ?? `${label(older.white)} is waiting for the same game. Join them`}
-                </button>
-              )}
               <ShareButton gameId={gameId} text={sharePitch} label="Share invite link" className="act act--bone w-full" />
               <button className="ghost" disabled={pending !== null} onClick={() => moneyCall("Cancel game", "cancelGame")}>
                 {pending ?? "Cancel & Refund"}

@@ -86,7 +86,7 @@ Each character carries its share of the stake as a gold gem over its head and st
 
 ### The Yard
 
-The lobby. Choose a stake and a clock on the left, then **Find an opponent** (you are seated with whoever is waiting for the same game, or you wait for the next one) or invite a friend with a link; on the right, every game as a small board at its real position, three at a time (two on phones) under **Waiting**, **Live**, **Finished** and **Yours** (your own finished games). The board is the button: join, watch, resume or review. Every board has a share button in its corner (the phone's share sheet, or the link is copied), a waiting game shows a large *Share invite link*, and live and finished games can be shared from the game screen, each with its own line of text ("alice beat bob for 10 tUSD on Away Chess. See how.").
+The lobby. Choose a stake, a clock and a side on the left, then **Create Game**: the board waits under **Waiting** for anyone to join, and its link can be sent to a friend; on the right, every game as a small board at its real position, three at a time (two on phones) under **Waiting**, **Live**, **Finished** and **Yours** (your own finished games). The board is the button: join, watch, resume or review. Every board has a share button in its corner (the phone's share sheet, or the link is copied), a waiting game shows a large *Share invite link*, and live and finished games can be shared from the game screen, each with its own line of text ("alice beat bob for 10 tUSD on Away Chess. See how.").
 
 ### Leaderboard, tournaments and the audience
 
@@ -187,7 +187,7 @@ src/pages/api/push.ts        notification sign-ups (Upstash); public/sw.js shows
 tools/notify/                the notifier: contract events to push notifications (deploy/notify)
 src/lib/                     move encoding/replay, contract hooks
 tools/e2e/passkey-game.mjs   two-player browser test with simulated passkeys
-tools/e2e/pairing.mjs        quick pairing between three players, and the draw on time
+tools/e2e/time-draw.mjs      the draw when time runs out against a bare king
 tools/e2e/premoves.mjs       premoves, castling, live moves, winning on time by itself
 tools/e2e/core-flows.mjs     cancel, tap-to-move on a phone, promotion, spectating, draw, win on time
 tools/e2e/account-flows.mjs  usernames and the wallet

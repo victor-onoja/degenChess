@@ -37,14 +37,13 @@ mention a fixed 2.5% fee; the fee is now set by the owner, at most 20%, and fixe
 | Key handling in the browser | `src/lib/mera.ts`, `src/lib/account.tsx` | Passkey-derived keys, signing sessions |
 | Faucet | `src/pages/api/drip.ts` | Testnet only |
 | Audience count | `src/pages/api/watch.ts` | In-memory head-count of spectators; anyone can inflate it, nothing depends on it |
-| Quick pairing | `src/pages/api/seek.ts`, `src/lib/seek.ts` | In-memory list of games whose creator is waiting; anyone can add to it. The app reads each game from the contract before staking |
 | Notifications | `src/pages/api/push.ts`, `src/lib/push.ts`, `src/lib/pushShared.ts`, `public/sw.js`, `tools/notify/` | Push sign-ups in Upstash Redis, each signed by the account's money key; only the four browser push services are accepted as push addresses (checked on sign-up and again before sending, against SSRF from the server). Holds no money and signs no transactions |
 
 Out of scope: `contracts/test/MockUSD.sol` (a test token anyone can mint), the 3D rendering code.
 
 Deployed on Monad testnet (chain 10143): Away Chess v12 `0x440df7e63f815ce59fc8691070a247f334a5df50`, ChessReferee `0x6e3d05b33b3f4d38a7ab4d7cf9bff40fff70a813` (the reviewed v8 was `0x2e44f61ea3616a1b1ff5393ddccdb2fac58b2f00`; v9 and v10 add the trust layer and responsible-play limits, v11 fees, and v12 the draw on time, all below), stake token (MockUSD, 6 decimals) `0xfbf011ba1f7d08651181b5eebabb7048596de9de`.
 
-Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `premoves.mjs`, `pairing.mjs` (quick pairing, the draw on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
+Browser tests: `tools/e2e/passkey-game.mjs` (sign-up, staking, prompt-free moves, the stateless restore, resign, withdraw, rematch) `tools/e2e/core-flows.mjs` (cancel, tap-to-move, promotion, spectating, draw, win on time), `premoves.mjs`, `time-draw.mjs` (the draw on time), `account-flows.mjs` (usernames, sending money), `community.mjs` (a prize-pot tournament from creation to payout), `sandbox.mjs` and `test-plan.mjs` (every step of the manual script, including creator-plays-Black and coin-flip seating with game keys). A manual script with expected payouts for each settlement path is in `docs/TEST-PLAN.md`.
 
 Run the tests with `npm install && npm test` (66 contract tests, including random legal games cross-checked against chess.js) and `cd cre/referee && bun install && node --test judge.test.ts` (the referee's judging logic).
 

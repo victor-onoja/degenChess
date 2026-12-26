@@ -27,20 +27,22 @@ export function NotificationsSection() {
       {push.support === "ok" && (
         <>
           <p className="soft text-sm">Only about your own games and the tournaments you join. We never send promotions.</p>
-          <div className="mt-3 flex flex-col gap-2">
+          <div className="mt-3 flex flex-col">
             {CHOICES.map((c) => (
-              <button
-                key={c.topic}
-                className="rank__square flex min-h-[44px] w-full flex-col items-start px-3 py-2 text-left"
-                aria-pressed={on.includes(c.topic)}
-                disabled={push.busy}
-                onClick={() => toggle(c.topic)}
-              >
+              <div key={c.topic} className="flex min-h-[48px] items-center justify-between gap-3">
                 <span className="font-medium">
-                  {c.label}: {on.includes(c.topic) ? "on" : "off"}
+                  {c.label} <Info about={c.label}>{c.line}</Info>
                 </span>
-                <span className="soft text-xs">{c.line}</span>
-              </button>
+                <button
+                  type="button"
+                  role="switch"
+                  className="switch"
+                  aria-label={c.label}
+                  aria-checked={on.includes(c.topic)}
+                  disabled={push.busy}
+                  onClick={() => toggle(c.topic)}
+                />
+              </div>
             ))}
           </div>
           {push.topics === null && <p className="soft mt-1 text-xs">Switching one on asks the browser, then your passkey, once on this device.</p>}

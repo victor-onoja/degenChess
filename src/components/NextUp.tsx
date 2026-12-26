@@ -25,11 +25,11 @@ export function NextUp({ className = "" }: { className?: string }) {
         {t.name} <span className="amount">{at > now ? `in ${countdown(at - now)}` : "is about to start"}</span>
       </p>
       <p className="soft mt-1 text-sm">
-        {startLabel(at)}, your time. {t.players.length} {t.players.length === 1 ? "player" : "players"} so far.{" "}
-        <Link className="link" href={`/tournaments?t=${t.id}`}>
-          Open it
-        </Link>
+        {startLabel(at)}, your time. {t.players.length} {t.players.length === 1 ? "player" : "players"} so far.
       </p>
+      <Link className="act act--sm act--bone mt-3" href={`/tournaments?t=${t.id}`}>
+        Open it
+      </Link>
     </section>
   );
 }
