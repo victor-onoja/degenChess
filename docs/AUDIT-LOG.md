@@ -18,7 +18,7 @@ audit's findings, and a new "since" list starts.
 | # | Contract | Change | Why | Commit |
 | --- | --- | --- | --- | --- |
 | 1 | `PlayerNames` | A name is claimed once and can't be changed (`NameAlreadySet`). The rename path, which freed the old name, is gone. | Opponents, leaderboards and Discord posts can rely on a name meaning the same player. | `52c0a99` |
-| 2 | `DegenChess` | The clocks start after each side's first move: `makeMove` charges no time for plies 0 and 1, and `claimTimeout` refuses before them. New `abortGame` + `FIRST_MOVE_TIME` (2 minutes): if a first move doesn't come in time, either player (or their game key) cancels the game and both stakes are refunded, with no fee and nothing on either record. New event `GameAborted`. | A player who isn't at the board when someone joins (a shared link, a tournament game) lost clock time before they could move. | (this commit) |
+| 2 | `DegenChess` | The clocks start after each side's first move: `makeMove` charges no time for plies 0 and 1, and `claimTimeout` refuses before them. New `abortGame` + `FIRST_MOVE_TIME` (2 minutes): if a first move doesn't come in time, either player (or their game key) cancels the game and both stakes are refunded, with no fee and nothing on either record. New event `GameAborted`. | A player who isn't at the board when someone joins (a shared link, a tournament game) lost clock time before they could move. | `57357b3` |
 
 Deployment note: #2 needs a new `DegenChess` on testnet (v13), and with it a new `Tournaments`, which points at it. Testnet keeps its current `PlayerNames` (the app already offers no rename), so nobody loses
 their name. Mainnet deploys the new one.
