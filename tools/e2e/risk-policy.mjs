@@ -2,13 +2,16 @@
 // service whose answers the test chooses:
 //   1. a Hold freezes the player and puts the flag on their record;
 //   2. a reviewer's `clear` unfreezes them and takes the flag off;
-//   3. while the service is down, players with games waiting go to level 0 (the longest payout hold).
+//   3. while the service is down, players with games waiting go to level 0 (the longest payout hold);
+//   4. a player who leaves the page on the critical moves (the website's focus record, in a stand-in store) is
+//      flagged and kept from promotion, not frozen; the service is told about each watched move; and a
+//      player's report is posted with the verdict and the focus record.
 // Our own Stockfish check is off here (no binary), and only alerts anyway.
 //   npx hardhat node & npm run deploy:local, then with NEXT_PUBLIC_CONTRACT_ADDRESS and NEXT_PUBLIC_TOKEN_ADDRESS set:
 //   node tools/e2e/risk-policy.mjs
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +19,7 @@ import { Chess } from "chess.js";
 import { createPublicClient, createWalletClient, http, maxUint256, parseAbi, parseUnits, zeroAddress } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
+import { focusKey, reportsKey } from "../../src/lib/fairPlay.ts";
 
 const RPC = process.env.RPC_URL ?? "http://127.0.0.1:8545";
 const CHESS = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS;
@@ -72,8 +76,9 @@ async function playGame() {
   return id;
 }
 
-// The stand-in service. `verdict.white` / `verdict.black` are the flags it gives; `down` makes it answer 503.
-const service = { down: false, verdict: { white: "clean", black: "clean" }, players: {} };
+// The stand-in service. `verdict.white` / `verdict.black` are the flags it gives; `down` makes it answer 503;
+// `critical` are the plies it calls critical (each then the engine's first choice). `moves` keeps what it was sent.
+const service = { down: false, verdict: { white: "clean", black: "clean" }, players: {}, critical: [], moves: {} };
 const server = createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
@@ -86,11 +91,15 @@ const server = createServer((req, res) => {
       service.players[start.gameId] = { white: start.white.playerId, black: start.black.playerId };
       return send(201, {});
     }
+    const posted = url.pathname.match(/^\/v1\/games\/([^/]+)\/moves$/);
+    if (req.method === "POST" && posted) (service.moves[decodeURIComponent(posted[1])] ??= []).push(JSON.parse(body));
     if (req.method === "POST") return send(200, {});
     const game = url.pathname.match(/^\/v1\/games\/([^/]+)$/);
     if (game) {
       const ids = service.players[decodeURIComponent(game[1])];
-      const side = (s) => ({ playerId: ids[s], flag: service.verdict[s], cheatScore: service.verdict[s] === "clean" ? 10 : 80, countedMoves: 8, engineMatchPct: 90, moveCheck: { points: 9, holdAt: 8 }, reasons: ["stand-in verdict"], moves: [] });
+      const moves = (s) =>
+        LINE.map((san, i) => ({ ply: i + 1, san, critical: service.critical.includes(i + 1), top1: service.critical.includes(i + 1) })).filter((m) => m.ply % 2 === (s === "white" ? 1 : 0));
+      const side = (s) => ({ playerId: ids[s], flag: service.verdict[s], cheatScore: service.verdict[s] === "clean" ? 10 : 80, countedMoves: 8, engineMatchPct: 90, moveCheck: { points: 9, holdAt: 8 }, reasons: ["stand-in verdict"], moves: moves(s) });
       return send(200, { status: "done", players: { white: side("white"), black: side("black") } });
     }
     const player = url.pathname.match(/^\/v1\/players\/([^/]+)$/);
@@ -102,6 +111,18 @@ const server = createServer((req, res) => {
   });
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+
+// A stand-in for the website's store (Upstash's REST pipeline): only what the risk service reads.
+const db = new Map();
+const store = createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => (body += d));
+  req.on("end", () => {
+    const out = JSON.parse(body).map(([cmd, key]) => (cmd === "HGETALL" ? { result: db.has(key) ? [...db.get(key)].flat() : [] } : { error: `ERR ${cmd}` }));
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(out));
+  });
+});
+await new Promise((ok) => store.listen(0, "127.0.0.1", ok));
 const dir = mkdtempSync(join(tmpdir(), "risk-policy-"));
 const env = {
   ...process.env,
@@ -112,6 +133,8 @@ const env = {
   ANTICHEAT_URL: `http://127.0.0.1:${server.address().port}`,
   ANTICHEAT_KEY: "test",
   STATE_FILE: join(dir, "state.json"),
+  KV_REST_API_URL: `http://127.0.0.1:${store.address().port}`,
+  KV_REST_API_TOKEN: "test",
   STOCKFISH_PATH: "/nonexistent",
   DISCORD_RISK_WEBHOOK: "",
   DISCORD_ALERTS_WEBHOOK: "",
@@ -155,8 +178,31 @@ try {
   service.down = false;
   const out4 = await riskWatch("once");
   check(out4.includes("Anti-cheat service is back"), "when it answers again the waiting game is checked");
+
+  step("Leaving the page on the critical moves: flagged and kept from promotion, not frozen");
+  await write(risk, CHESS, chessAbi, "setTrustTier", [[white.address], 1]);
+  service.critical = [11, 15, 19];
+  const g3 = await playGame();
+  // White's device recorded from move 1, and White left the page on each critical move.
+  db.set(focusKey(31337, CHESS, String(g3)), new Map([["1", "0:0:0"], ["11", "1:6000:6000"], ["15", "1:5000:5000"], ["19", "2:9000:4000"]]));
+  db.set(reportsKey(31337, CHESS), new Map([[`${g3}:${black.address.toLowerCase()}`, JSON.stringify({ game: String(g3), by: black.address.toLowerCase(), against: white.address.toLowerCase(), reason: "engine", note: "long pauses", at: new Date().toISOString() })]]));
+  const out5 = await riskWatch("once");
+  const sent = service.moves[Object.keys(service.players).find((k) => k.endsWith(`:${g3}`))];
+  check(sent.find((m) => m.ply === 11).away?.count === 1 && sent.find((m) => m.ply === 3).away?.count === 0 && sent.find((m) => m.ply === 2).away === undefined, "the anti-cheat service is told about each watched move (and not Black's, unwatched)");
+  check(out5.includes("leaves the page on critical moves") && out5.includes("engine's first choice on 3 critical moves"), "the alert says White left the page on the critical moves");
+  check(/left the page on 100% of critical moves \(3 of 3\) against 0% of other moves/.test(out5), "and compares it with their other moves");
+  check(out5.includes("[left the page 1x, 6.0s"), "the move log marks the moves they left the page on");
+  check((await limits(white)).frozen <= (await now()), "White is not frozen for it");
+  const report = out5.split("\n").find((l) => l.includes("Fair-play report")) ?? "";
+  check(report.includes("Anti-cheat: clean in this game") && report.includes("on 3 of 3 critical moves"), "Black's report is posted with the verdict and the focus record");
+  const focusFlags = () => JSON.parse(readFileSync(join(dir, "state.json"), "utf8")).flags.filter((f) => f.kind === "focus" && f.players.includes(white.address.toLowerCase()));
+  check(focusFlags().length === 1, "it goes on White's record, which keeps them from promotion");
+  await riskWatch("clear", white.address);
+  await riskWatch("once");
+  check(focusFlags().length === 0, "a reviewer's clear takes it off");
 } finally {
   server.close();
+  store.close();
   rmSync(dir, { recursive: true, force: true });
 }
 console.log("RISK POLICY OK");

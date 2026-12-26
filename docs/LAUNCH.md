@@ -43,6 +43,8 @@ holidays in it.
 The two cups make about 85 games. That is a small first look at false alarms, not enough to trust automatic action:
 so at launch the anti-cheat only pauses: a Hold or worse freezes the account (no stakes, no withdrawals), and a person reviews it within 24 hours and either clears it or takes that game's winnings. Nothing is ever taken automatically.
 
+Two more signals sit beside it from launch, and both only advise: the page-focus record (a player who leaves the game page on critical moves far more than on other moves is flagged and not promoted, never frozen) and players' reports, which a person reads. Their thresholds are a first guess. Check them against the cups' games before they're trusted any further.
+
 ## Go or no-go on 8 January
 
 - [ ] Audit report in, findings fixed and re-checked

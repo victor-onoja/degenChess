@@ -101,6 +101,7 @@ Phone (A)
 - [ ] 3.6 Phone (A): tap the small arrow at the top of the open panel: it shrinks back to one line. Tap **...** to open it again.
 - [ ] 3.7 Phone (A): tap **Resign**. It asks first: **Keep playing** goes back to the game. Tap **Resign** again, then **Yes, resign**, and confirm with the passkey.
 - [ ] 3.8 Result: **Finished - White wins**. **White 1.9**, **Black 0.05**. (Black keeps the 0.0513 it won by capturing, less the fee.)
+- [ ] 3.8a Phone (A), on the finished game: **Report a fair-play concern** opens a sheet with **Moves looked like an engine's** picked. Type a note, press **Send report** (no passkey prompt): "Reported. A person will look at this game." Within about 5 minutes the risk channel in Discord shows **Fair-play report** with the note, "Anti-cheat: too short to check" and a page-focus line.
 - [ ] 3.9 Both withdraw. On the home page A's header reads **100 tUSD** (100.95 − 1 + 0.05) and B's **99.9 tUSD** (99 − 1 + 1.9).
 
 ## Part 4: Game 3, a draw, which is free (4 min)

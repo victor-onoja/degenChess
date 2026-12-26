@@ -16,6 +16,8 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: "What we check",
     body: [
       "After every finished game we compare both players' moves with a chess engine: how often they match its first choice, and how much they give away move by move. We also look at who plays whom: an account that keeps losing to the same opponent, or losing games in a handful of moves, gets a second look.",
+      "During your own moves, the app also notes whether you leave the game page (another tab, app or window) and for how long. Checking your phone now and then is fine. What we look for is leaving on exactly the hardest moves, game after game.",
+      "After a game, either player can report it. A person reads every report, and the other player isn't told.",
       "These checks only raise a flag. A person reviews every flagged game before anything is decided.",
     ],
   },

@@ -36,6 +36,8 @@ import { GameReview } from "./GameReview";
 import { NotifyMe } from "./Notifications";
 import { ShareButton } from "./ShareButton";
 import { MoveList } from "./MoveList";
+import { ReportGame } from "./ReportGame";
+import { useTurnFocus } from "../lib/turnFocus";
 import { BOARD_PIECES } from "./boardPieces";
 
 const PIECE_NAMES: Record<PieceSymbol, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
@@ -65,7 +67,7 @@ export function GameView({
   tournament?: bigint | null;
 }) {
   const account = useDegenAccount();
-  const { unlocked, gameKey, busy: pending, sendGame, sendMoney, gameKeyTopUp } = account;
+  const { unlocked, gameKey, busy: pending, sendGame, sendMoney, signGame, gameKeyTopUp } = account;
   const address = account.address ?? undefined;
   // The seats, the moves, the clocks and the game keys, read together. When someone joins, the seats (and
   // the keys with them) can swap, and the creator must see their key under their new colour at once.
@@ -133,6 +135,8 @@ export function GameView({
   const keyCanClaim = keyGas === undefined || keyGas.value >= LOW_MOVE_GAS; // a claim costs about what a move does
 
   const { game, history, illegalAt } = useMemo(() => replay(moves ?? []), [moves]);
+  // Fair play: whether the player leaves the page during their own moves (src/lib/turnFocus.ts).
+  useTurnFocus(gameId, info?.status === Status.Active ? mySide : null, history.length, signGame);
   // A move shown on the board while its transaction confirms; `ply` pins it to the position it was made in.
   const [optimistic, setOptimistic] = useState<{ ply: number; fen: string; move: Move } | null>(null);
   const pendingMove = optimistic && optimistic.ply === history.length ? optimistic : null;
@@ -1186,6 +1190,7 @@ export function GameView({
                   </button>
                 ))}
               <FeedbackLink className="link mx-auto text-sm">How was that? Send feedback</FeedbackLink>
+              {myColor && history.length >= 2 && <ReportGame gameId={gameId} />}
             </>
           )}
 

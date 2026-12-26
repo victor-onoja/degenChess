@@ -71,6 +71,8 @@ interface AccountContext {
    * message about the result under the same prompt; its failure never undoes what is already on-chain.
    */
   sendMoney: (label: string, calls: (id: Identity) => Call[] | Promise<Call[]>, then?: AfterMoney) => Promise<TransactionReceipt | null>;
+  /** Prompt-free: signs a plain message with the in-memory game key. Null while locked. */
+  signGame: (message: string) => Promise<`0x${string}` | null>;
   /** Asks for the passkey and signs a plain message with the money key (no transaction, no toast). */
   signNote: (message: (address: `0x${string}`) => string) => Promise<{ address: `0x${string}`; signature: `0x${string}` }>;
   /** MON to attach to createGame/joinGame so the game key can pay for a full game of moves. */
@@ -401,14 +403,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [address, adopt]
   );
 
+  const signGame = useCallback(async (message: string) => {
+    const session = game.current;
+    return session ? session.account.signMessage({ message }) : null;
+  }, []);
+
   const gameKeyTopUp = useCallback(async (key: `0x${string}`) => {
     const balance = await publicClient.getBalance({ address: key });
     return balance >= GAME_KEY_GAS_TARGET ? 0n : GAME_KEY_GAS_TARGET - balance;
   }, []);
 
   const value = useMemo(
-    () => ({ address, gameKey, unlocked, returning, busy, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp }),
-    [address, gameKey, unlocked, returning, busy, signUp, unlock, lock, signOut, sendGame, sendMoney, signNote, gameKeyTopUp]
+    () => ({ address, gameKey, unlocked, returning, busy, signUp, unlock, lock, signOut, sendGame, sendMoney, signGame, signNote, gameKeyTopUp }),
+    [address, gameKey, unlocked, returning, busy, signUp, unlock, lock, signOut, sendGame, sendMoney, signGame, signNote, gameKeyTopUp]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -2,6 +2,7 @@
 // of how humans play) and turns its verdicts into something a reviewer can read. The service only advises.
 // Nothing here freezes an account or holds money; what happens with a verdict is risk-watch.mjs's business.
 import { Chess } from "chess.js";
+import { awayAt } from "./fairplay.mjs";
 import { thinkingTimes } from "./times.mjs";
 
 export class ServiceDown extends Error {}
@@ -46,8 +47,12 @@ export function legalPlies(uci) {
 const RESULT = { 1: "1-0", 2: "0-1", 3: "1/2-1/2" };
 const ratingOf = (r) => ({ rating: Math.round(r.rating), ratingDeviation: Math.round(r.deviation), ratedGames: r.games });
 
-/** The three kinds of request that describe one finished game. Pure, so it can be tested. */
-export function describe({ contract, game, uci, stamps, ratings, clock }) {
+/**
+ * The three kinds of request that describe one finished game. Pure, so it can be tested. `focus` is the game's
+ * page-focus record (fairplay.mjs): each move the player's device watched carries `away`, how often and how long
+ * they left the page while it was their move.
+ */
+export function describe({ contract, game, uci, stamps, ratings, clock, focus = new Map() }) {
   const plies = legalPlies(uci);
   const times = thinkingTimes(stamps);
   const gameId = `${contract.slice(0, 10).toLowerCase()}:${game.id}`;
@@ -59,7 +64,10 @@ export function describe({ contract, game, uci, stamps, ratings, clock }) {
       white: { playerId: game.white.toLowerCase(), ...ratingOf(ratings.white.before) },
       black: { playerId: game.black.toLowerCase(), ...ratingOf(ratings.black.before) },
     },
-    moves: uci.slice(0, plies).map((m, i) => ({ ply: i + 1, uci: m, timeMs: times[i] })),
+    moves: uci.slice(0, plies).map((m, i) => {
+      const away = awayAt(focus, i + 1);
+      return { ply: i + 1, uci: m, timeMs: times[i], ...(away && { away }) };
+    }),
     end: {
       result: RESULT[game.result] ?? "aborted",
       plies,
@@ -140,13 +148,14 @@ export const isNews = (v, before = 0) => v.severity > before || (SEVERITY[v.game
  * The log lines for one analysed game: a line for each move as the service judged it, then each side's
  * verdict. Pure, so it can be tested. Discord only hears about flags; the log hears everything.
  */
-export function moveLog(result, gameId) {
+export function moveLog(result, gameId, focus = new Map()) {
   if (result.status !== "done") return [`game ${gameId}: ${result.status}`];
   const out = [];
   const moves = ["white", "black"].flatMap((side) => (result.players[side].moves ?? []).map((m) => ({ ...m, side })));
   for (const m of moves.sort((a, b) => a.ply - b.ply)) {
     const n = `${Math.ceil(m.ply / 2)}${m.ply % 2 ? "." : "..."}`;
-    const tags = [m.book && "book", m.forced && "only move", m.decided && "already decided", m.skip && "not counted", m.blunder && "blunder", m.top1 && "engine's first choice", m.critical && "critical", m.unnatural && m.unnatural.toLowerCase()].filter(Boolean);
+    const away = awayAt(focus, m.ply);
+    const tags = [away?.count && `left the page ${away.count}x, ${(away.ms / 1000).toFixed(1)}s`, m.book && "book", m.forced && "only move", m.decided && "already decided", m.skip && "not counted", m.blunder && "blunder", m.top1 && "engine's first choice", m.critical && "critical", m.unnatural && m.unnatural.toLowerCase()].filter(Boolean);
     out.push(
       `game ${gameId} ${n} ${m.san}` +
         (m.best && m.best !== m.san ? ` (engine: ${m.best})` : "") +
@@ -165,13 +174,16 @@ export function moveLog(result, gameId) {
 }
 
 /** The Discord message for one flagged side. */
-export function report(v, { gameId, link, trial, rating, action }) {
+export function report(v, { gameId, link, trial, rating, action, focus }) {
   return [
     `**Anti-cheat${trial ? " (trial)" : ""}: ${v.flag}** ${v.player.slice(0, 6)}…${v.player.slice(-4)} ${v.scope === "account" ? `over their last ${v.games} game(s), latest ${gameId}` : `in game ${gameId}`}`,
     `Cheat score ${v.cheatScore}/100, ${v.engineMatchPct ?? "?"}% engine moves over ${v.countedMoves} counted moves${v.points === null ? "" : `, ${v.points} unnatural-move points (hold is ${v.holdAt})`}`,
     ...v.reasons.slice(0, 4).map((r) => `• ${r}`),
+    focus,
     rating ? `Rating: ${rating}` : v.ratingUnsure ? `Rating ${v.rating} is still a guess, so a strong newcomer can look like this.` : `Rating ${v.rating}`,
     link,
     `Action: ${action ?? "none. Advice for a reviewer only."}`,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

@@ -21,6 +21,7 @@ const sections: DocSection[] = [
       "Notifications: if you turn them on, we store your account address, the push address your browser gives us, and which notifications you chose. They are deleted when you turn notifications off, or when your browser's push service tells us the address is no longer in use.",
       "Feedback: what you write in the feedback form is posted to our team's Discord channel with your username, the page you were on and your device type.",
       "Fair play: our fair-play services, which run on our own server, analyse finished games (moves, move times and ratings). Flags and review decisions are posted to the team's private Discord channel.",
+      "During your own moves in a game, the app notes whether you left the game page (switched tab or app, or clicked into another window) and for how long. Nothing else about what you do is seen. It's kept with the game for 90 days and only our fair-play service reads it. If you report a game, we keep the report (the game, your reason and note) for the review. The player you report isn't told.",
       "Finished games are also announced in our Discord: who played, the stake, the result and what each side was paid. The same facts are already public on the blockchain.",
       "Our hosting provider sees your IP address with every request and keeps short-lived logs. We use the country your IP address is from to decide whether staking is available, and we don't store it.",
     ],
@@ -35,7 +36,7 @@ const sections: DocSection[] = [
   {
     title: "Other services involved",
     body: [
-      "Vercel hosts the website. Your browser reads from and writes to Monad through its public network endpoints, which see your IP address. Upstash stores notification sign-ups. Apple, Google, Mozilla or Microsoft deliver notifications, depending on your browser. Discord carries feedback and game announcements.",
+      "Vercel hosts the website. Your browser reads from and writes to Monad through its public network endpoints, which see your IP address. Upstash stores notification sign-ups, the page-focus records and reports. Apple, Google, Mozilla or Microsoft deliver notifications, depending on your browser. Discord carries feedback and game announcements.",
       "Chess.com is contacted only if you link your account: we read your public profile and ratings. Lichess receives your game's moves only if you tap Analyse after a game.",
     ],
   },

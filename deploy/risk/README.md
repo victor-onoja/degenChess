@@ -23,7 +23,10 @@ posts flags to Discord, freezes accounts on strong flags, and promotes clean pla
    # ENGINE_DEPTH=14
    # ANTICHEAT_URL=http://anticheat:4400   (the anti-cheat service, see ../anticheat; off when unset)
    # ANTICHEAT_KEY=...                     (the key in its .env)
-   # ANTICHEAT_MODE=trial                  (trial: Discord only; review: a hold also blocks promotion)
+   # ANTICHEAT_MODE=enforce                (the default and launch policy: a Hold freezes until reviewed;
+   #                                         review: on the record only; trial: Discord only)
+   # KV_REST_API_URL=...                    (the website's Upstash store, the same two lines as the notifier's
+   # KV_REST_API_TOKEN=...                   .env: page-focus records and players' reports; off when unset)
    ```
 
 4. `./update.sh`

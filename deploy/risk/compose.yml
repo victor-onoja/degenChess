@@ -3,7 +3,7 @@ services:
   risk:
     build: .
     restart: unless-stopped
-    env_file: .env # RISK_PRIVATE_KEY, DISCORD_RISK_WEBHOOK, optional CHESS_ADDRESS / RISK_* / ANTICHEAT_* settings
+    env_file: .env # RISK_PRIVATE_KEY, DISCORD_RISK_WEBHOOK, KV_REST_API_URL/TOKEN, optional CHESS_ADDRESS / RISK_* / ANTICHEAT_* settings
     volumes:
       - state:/state
     networks: [default, awaychess] # awaychess: the private network the anti-cheat service is on

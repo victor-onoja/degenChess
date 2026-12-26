@@ -7,7 +7,11 @@
 //      person reviews it, and a strong collusion flag freezes both accounts (the contract bounds a freeze to
 //      14 days, with a 7-day cooldown, so a false alarm costs a wait). Our own Stockfish check only alerts:
 //      its thresholds were never calibrated, the anti-cheat service's were (on real Lichess players),
-//   4. promotes players who have built a clean record to a higher trust tier (bigger stakes, shorter hold).
+//   4. lines up the website's page-focus record (did the player leave the page during their own move?) with
+//      the anti-cheat service's view of each move: leaving on the critical moves far more than on others goes
+//      to Discord and on the record (no promotion), never a freeze; and posts players' reports with the
+//      verdict and focus record of the game (fairplay.mjs),
+//   5. promotes players who have built a clean record to a higher trust tier (bigger stakes, shorter hold).
 // It never penalizes on its own: taking a game's winnings is a human decision, made with
 // `penalize` below after reading the game.
 //
@@ -32,11 +36,13 @@
 // a person reviews it within 24 hours, then runs `clear` or `penalize`; "review": on the record only, no freeze;
 // "trial": Discord only). While the service is down, players whose games are waiting are moved to level 0, the
 // longest payout hold, so no winnings leave unchecked; the usual promotions bring them back afterwards.
+// KV_REST_API_URL + KV_REST_API_TOKEN (the website's Upstash store, for page focus and reports; off when unset),
 // APP_URL (for links), CHAIN=localhost + CHESS_ADDRESS for a local chain, TOKEN_DECIMALS (default 6).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createWalletClient, http, isAddress, parseUnits } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { analyse, connect, describe, isNews, moveLog, report, ServiceDown, standings, verdicts } from "./anticheat.mjs";
+import { addToCareer, careerVerdict as focusVerdict, describeCareer, describeFocus, FOCUS, focusSummary, openStore, readFocus, readReports } from "./fairplay.mjs";
 import { chessAbi, readChessCom, readClock, readGames, readLimits, readMoves, readSeeds, STATUS, target, toUci } from "./chain.mjs";
 import { openEngine } from "./engine.mjs";
 import { describeRating, playerRatings, rateGames, SETTLED_DEVIATION } from "./ratings.mjs";
@@ -57,6 +63,8 @@ const CLEARED_FILE = STATE_FILE.replace(/\.json$/, "") + ".cleared.json"; // wri
 const anticheat = process.env.ANTICHEAT_URL ? connect({ url: process.env.ANTICHEAT_URL, key: process.env.ANTICHEAT_KEY ?? "" }) : null;
 const ANTICHEAT_MIN_PLIES = 20;
 const ANTICHEAT_BUDGET = 240_000; // per pass, so a backlog never starves the rest of the service
+const kv = openStore(); // the website's store: page-focus records and players' reports (fairplay.mjs)
+const REPORT_WAIT_MS = 60 * 60_000; // a report waits this long for the anti-cheat service's view of its game
 
 const t = target();
 if (!t.chess) throw new Error("CHESS_ADDRESS is required on a local chain");
@@ -68,7 +76,7 @@ const gameLink = (id) => `${APP_URL}/?game=${id}`;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 function loadState() {
-  const empty = { chess: t.chess, cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 } };
+  const empty = { chess: t.chess, cursor: 0, finished: [], engine: {}, flags: [], anticheat: { games: {}, reported: {}, down: 0 }, focus: {}, reports: [] };
   if (!existsSync(STATE_FILE)) return empty;
   const s = JSON.parse(readFileSync(STATE_FILE, "utf8"));
   // Game numbers start again at 0 on a new game contract: what was kept about the old one would skip them.
@@ -153,7 +161,8 @@ async function hold(player, gameId, why) {
 function applyCleared(state) {
   if (!existsSync(CLEARED_FILE)) return;
   const cleared = new Set(JSON.parse(readFileSync(CLEARED_FILE, "utf8")).map((a) => a.toLowerCase()));
-  state.flags = state.flags.filter((f) => !(f.kind === "anticheat" && f.players.some((p) => cleared.has(p.toLowerCase()))));
+  const reviewed = ["anticheat", "focus", "reports"];
+  state.flags = state.flags.filter((f) => !(reviewed.includes(f.kind) && f.players.some((p) => cleared.has(p.toLowerCase()))));
   for (const p of cleared) delete state.anticheat.reported[p];
   writeFileSync(CLEARED_FILE, "[]");
   if (cleared.size) log(`cleared by a reviewer: ${[...cleared].map(short).join(", ")}`);
@@ -167,12 +176,100 @@ async function askAnticheat(game, ratings) {
   const stamps = await moveTimes(t, game);
   if (!stamps) return { skipped: "move times not found" };
   const uci = (await readMoves(t, game.id)).map(Number).map(toUci);
-  const d = describe({ contract: t.chess, game, uci, stamps, ratings, clock });
+  const focus = await gameFocus(game.id);
+  const d = describe({ contract: t.chess, game, uci, stamps, ratings, clock, focus });
   log(`anti-cheat: game ${game.id}, ${d.moves.length} moves, ${clock.base / 60}+${clock.increment}, sent`);
   const result = await analyse(anticheat, d);
-  for (const line of moveLog(result, game.id)) log(`anti-cheat: ${line}`);
-  return { verdicts: verdicts(result, await standings(anticheat, result), ratings) };
+  for (const line of moveLog(result, game.id, focus)) log(`anti-cheat: ${line}`);
+  const sides = result.status === "done" ? Object.fromEntries(["white", "black"].map((side) => [side, focusSummary(focus, side, result.players[side].moves ?? [])])) : null;
+  return { verdicts: verdicts(result, await standings(anticheat, result), ratings), ...(sides && { focus: sides }) };
 }
+
+/** A game's page-focus record; empty when the store isn't set up or can't be read. */
+async function gameFocus(id) {
+  if (!kv) return new Map();
+  try {
+    return await readFocus(kv, t.chain.id, t.chess, id);
+  } catch (e) {
+    log(`focus record of game ${id} unreadable: ${e.message}`);
+    return new Map();
+  }
+}
+
+/**
+ * Page focus over a player's games. Never freezes (the thresholds are a first guess, not calibrated): it alerts,
+ * and goes on the record, so the player isn't promoted until a reviewer runs `clear`.
+ */
+async function focusChecks(state, game, outcome) {
+  for (const side of ["white", "black"]) {
+    const s = outcome.focus?.[side];
+    if (!s?.tracked) continue;
+    const player = (side === "white" ? game.white : game.black).toLowerCase();
+    const career = (state.focus[player] = addToCareer(state.focus[player], s));
+    const verdict = focusVerdict(career);
+    const reasons = [];
+    if (s.criticalTopAway >= FOCUS.gameCriticalTop) reasons.push(`In this game: left the page and came back with the engine's first choice on ${s.criticalTopAway} critical moves.`);
+    // A career verdict is news the first time, then again after three more critical moves away.
+    if (verdict && career.criticalAway >= (career.flaggedAt || 0) + FOCUS.minCriticalAway) {
+      reasons.push(describeCareer(career, verdict));
+      career.flaggedAt = career.criticalAway;
+    }
+    if (!reasons.length) continue;
+    state.flags.push({ key: `focus:${game.id}:${player}`, kind: "focus", severity: "watch", players: [player], gameId: game.id, detail: reasons.join(" "), at: new Date().toISOString() });
+    await alert(
+      [
+        `**Fair play: leaves the page on critical moves** ${short(player)} in game ${game.id}`,
+        ...reasons,
+        describeFocus(s),
+        gameLink(game.id),
+        `Action: on the record (no promotion). Review the game with the anti-cheat log; \`clear ${player}\` if it was fair play, \`penalize ${game.id} ${player}\` if not.`,
+      ].join("\n")
+    );
+  }
+}
+
+/** Players' reports: each one goes to Discord once, with what the anti-cheat service and page focus say. */
+async function reportsPass(state) {
+  if (!kv) return;
+  const done = new Set(state.reports);
+  const every = await readReports(kv, t.chain.id, t.chess);
+  const fresh = every.filter(([key]) => !done.has(key));
+  for (const [key, r] of fresh) {
+    const game = state.finished.find((g) => String(g.id) === r.game);
+    const outcome = state.anticheat.games[r.game];
+    // Give the anti-cheat service time to look at the game first, unless it never will.
+    const waiting = anticheat && game && game.moveCount >= ANTICHEAT_MIN_PLIES && !outcome;
+    if ((waiting || !game) && Date.now() - Date.parse(r.at) < REPORT_WAIT_MS) continue;
+    const side = game && r.against === game.white.toLowerCase() ? "white" : "black";
+    const v = outcome?.verdicts?.find((x) => x.player.toLowerCase() === r.against);
+    const all = every.filter(([, x]) => x.against === r.against);
+    const by = new Set(all.map(([, x]) => x.by));
+    let action = "none. Review the game.";
+    if (by.size >= FOCUS.reporters && !state.flags.some((f) => f.kind === "reports" && f.players.includes(r.against))) {
+      state.flags.push({ key: `reports:${r.against}`, kind: "reports", severity: "watch", players: [r.against], gameId: Number(r.game), detail: `reported by ${by.size} opponents`, at: new Date().toISOString() });
+      action = "reported by more than one opponent: on the record (no promotion) until a reviewer clears it.";
+    }
+    await alert(
+      [
+        `**Fair-play report** game ${r.game}: ${short(r.by)} reports ${short(r.against)}. ${REASONS[r.reason] ?? r.reason}`,
+        r.note ? `Note: "${r.note.replace(/[`@<>]/g, " ").slice(0, 300)}"` : null,
+        v
+          ? `Anti-cheat: ${v.gameFlag} in this game (cheat score ${v.cheatScore}/100, ${v.engineMatchPct ?? "?"}% engine moves); account ${v.accountFlag}.`
+          : `Anti-cheat: ${outcome?.skipped ? `not checked (${outcome.skipped})` : game && game.moveCount < ANTICHEAT_MIN_PLIES ? "too short to check" : "no verdict"}.`,
+        describeFocus(outcome?.focus?.[side] ?? (game ? focusSummary(await gameFocus(game.id), side, [], game.moveCount) : null)),
+        `Reports against this player: ${all.length} from ${by.size} opponent(s).`,
+        gameLink(r.game),
+        `Action: ${action} \`clear ${r.against}\` if it was fair play, \`penalize ${r.game} ${r.against}\` if not.`,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    );
+    state.reports.push(key);
+    saveState(state);
+  }
+}
+
+const REASONS = { engine: "Moves looked like an engine's.", other: "Something else." };
 
 /** Send every game it hasn't seen, oldest first: the service builds each player's history in that order. */
 async function anticheatPass(state) {
@@ -225,8 +322,9 @@ async function anticheatPass(state) {
         state.flags.push({ key: `anticheat:${g.id}:${v.player}`, kind: "anticheat", severity: "watch", players: [v.player], gameId: g.id, detail: v.reasons.join("; "), at: new Date().toISOString() });
         action = ANTICHEAT_MODE === "enforce" ? await hold(v.player, g.id, `anti-cheat ${v.flag}`) : "on the account's record (no promotion) until a person has looked.";
       }
-      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE === "trial", rating: describeRating(shown.get(v.player.toLowerCase())), action }));
+      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE === "trial", rating: describeRating(shown.get(v.player.toLowerCase())), action, focus: outcome.focus ? describeFocus(outcome.focus[v.side]) : null }));
     }
+    if (outcome.focus) await focusChecks(state, g, outcome);
     saveState(state);
   }
 }
@@ -328,6 +426,11 @@ async function pass(state, engine) {
     } catch (e) {
       log(`anti-cheat pass failed: ${e.shortMessage ?? e.message}`);
     }
+  }
+  try {
+    await reportsPass(state);
+  } catch (e) {
+    log(`reports pass failed: ${e.shortMessage ?? e.message}`);
   }
 
   // Promotions: everyone with a counted game, minus anyone ever flagged.
