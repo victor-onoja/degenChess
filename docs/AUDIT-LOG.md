@@ -47,6 +47,7 @@ services.
 | Usernames | The app no longer offers a rename (the contract change is #1 above). | `680fde9` |
 | Quick pairing | Removed: no "Find an opponent", and `/api/seek` and `src/lib/seek.ts` are gone. Games are created and joined as before. | `5950bf2` |
 | Risk service | Logs every move and each player's rating (chess.com when linked, else from games here); still trial mode, so it never freezes from the anti-cheat. | `bf7ea7a`, `a3ce8ad` |
+| Risk service: launch policy | The anti-cheat service's Hold or worse freezes the account (`freeze`, at most 72 hours) until a person runs `clear` or `penalize`; if a freeze is refused by its cooldown, the player goes to level 0 instead. While the service is down, players with unchecked games go to level 0 (`setTrustTier`), the longest payout hold. Our own Stockfish check no longer freezes; collusion flags still do. Only the risk key's existing powers are used. | (this commit) |
 
 ## Next audit (after launch): candidates
 

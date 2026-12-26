@@ -188,6 +188,7 @@ tools/notify/                the notifier: contract events to push notifications
 src/lib/                     move encoding/replay, contract hooks
 tools/e2e/passkey-game.mjs   two-player browser test with simulated passkeys
 tools/e2e/time-draw.mjs      the draw when time runs out against a bare king
+tools/e2e/risk-policy.mjs    the anti-cheat launch policy: a Hold freezes, `clear` lifts it, an outage holds payouts
 tools/e2e/premoves.mjs       premoves, castling, live moves, winning on time by itself
 tools/e2e/core-flows.mjs     cancel, tap-to-move on a phone, promotion, spectating, draw, win on time
 tools/e2e/account-flows.mjs  usernames and the wallet

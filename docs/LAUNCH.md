@@ -41,7 +41,7 @@ holidays in it.
 - [ ] At least half the players say they'd play for $1
 
 The two cups make about 85 games. That is a small first look at false alarms, not enough to trust automatic action:
-the anti-cheat stays advice-only at launch, with a person deciding.
+so at launch the anti-cheat only pauses: a Hold or worse freezes the account (no stakes, no withdrawals), and a person reviews it within 24 hours and either clears it or takes that game's winnings. Nothing is ever taken automatically.
 
 ## Go or no-go on 8 January
 

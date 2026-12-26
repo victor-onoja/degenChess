@@ -3,8 +3,10 @@
 // Each pass it reads every newly finished game from the contract and
 //   1. checks both players' moves against Stockfish (if a binary is available),
 //   2. looks for collusion between pairs of accounts (one-way results, quick losses),
-//   3. posts every new flag to Discord, and on a strong flag freezes the accounts involved
-//      (the contract bounds a freeze to 14 days, with a 7-day cooldown, so a false alarm costs a wait),
+//   3. posts every new flag to Discord. The anti-cheat service's Hold (or worse) freezes the account until a
+//      person reviews it, and a strong collusion flag freezes both accounts (the contract bounds a freeze to
+//      14 days, with a 7-day cooldown, so a false alarm costs a wait). Our own Stockfish check only alerts:
+//      its thresholds were never calibrated, the anti-cheat service's were (on real Lichess players),
 //   4. promotes players who have built a clean record to a higher trust tier (bigger stakes, shorter hold).
 // It never penalizes on its own: taking a game's winnings is a human decision, made with
 // `penalize` below after reading the game.
@@ -15,6 +17,7 @@
 //   node tools/risk/risk-watch.mjs tier <addr> <0-3>
 //   node tools/risk/risk-watch.mjs freeze <addr> <hours>
 //   node tools/risk/risk-watch.mjs unfreeze <addr>
+//   node tools/risk/risk-watch.mjs clear <addr>    a reviewer found fair play: unfreeze, and forget its anti-cheat flags
 //   node tools/risk/risk-watch.mjs penalize <gameId> <cheater>
 //   node tools/risk/risk-watch.mjs policy <tier> <maxStake tokens> <hold hours>   (owner key only)
 //   node tools/risk/risk-watch.mjs anticheat       what the anti-cheat service has said so far
@@ -25,8 +28,10 @@
 // DISCORD_RISK_WEBHOOK or DISCORD_ALERTS_WEBHOOK, STOCKFISH_PATH, ENGINE_DEPTH, RISK_AUTO_FREEZE (default 1),
 // RISK_FREEZE_HOURS (default 72), RISK_DRY_RUN=1 (decide and report, send nothing), STATE_FILE,
 // ANTICHEAT_URL + ANTICHEAT_KEY (the anti-cheat service, see anticheat.mjs; off when unset), ANTICHEAT_MODE
-// ("trial", the default: post its verdicts to Discord and do nothing else; "review": a hold or worse also goes on
-// the account's record, so it isn't promoted until a person has looked. Neither ever freezes an account),
+// ("enforce", the default and the launch policy: a Hold or worse freezes the account and goes on its record, and
+// a person reviews it within 24 hours, then runs `clear` or `penalize`; "review": on the record only, no freeze;
+// "trial": Discord only). While the service is down, players whose games are waiting are moved to level 0, the
+// longest payout hold, so no winnings leave unchecked; the usual promotions bring them back afterwards.
 // APP_URL (for links), CHAIN=localhost + CHESS_ADDRESS for a local chain, TOKEN_DECIMALS (default 6).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createWalletClient, http, isAddress, parseUnits } from "viem";
@@ -47,7 +52,8 @@ const FREEZE_HOURS = Number(process.env.RISK_FREEZE_HOURS ?? 72);
 const INTERVAL = Number(process.env.RISK_INTERVAL_SECONDS ?? 300) * 1000;
 const DECIMALS = Number(process.env.TOKEN_DECIMALS ?? 6);
 
-const ANTICHEAT_MODE = process.env.ANTICHEAT_MODE ?? "trial";
+const ANTICHEAT_MODE = process.env.ANTICHEAT_MODE ?? "enforce";
+const CLEARED_FILE = STATE_FILE.replace(/\.json$/, "") + ".cleared.json"; // written by `clear`, applied by the watcher
 const anticheat = process.env.ANTICHEAT_URL ? connect({ url: process.env.ANTICHEAT_URL, key: process.env.ANTICHEAT_KEY ?? "" }) : null;
 const ANTICHEAT_MIN_PLIES = 20;
 const ANTICHEAT_BUDGET = 240_000; // per pass, so a backlog never starves the rest of the service
@@ -121,6 +127,38 @@ async function analyseGame(engine, game) {
   return [0, 1].map((side) => ({ side, player: side === 0 ? game.white : game.black, score: engineScore(evals, played, side, cfg) }));
 }
 
+/** Move players at level 1 or 2 down to level 0, the longest payout hold. Level 3 is only ever set by hand. */
+async function demote(players, why) {
+  if (!wallet) return "no risk key: hold their payouts by hand";
+  const limits = await readLimits(t, players);
+  const down = players.filter((p) => [1, 2].includes(limits.get(p.toLowerCase())?.tier));
+  if (!down.length) return "already at the longest payout hold";
+  try {
+    await send("setTrustTier", [down, 0]);
+    return `moved ${down.map(short).join(", ")} to level 0, the longest payout hold (${why})`;
+  } catch (e) {
+    return `could not move them to level 0: ${e.shortMessage ?? e.message}`;
+  }
+}
+
+/** The launch policy for a Hold or worse: freeze until a person has looked; if a freeze isn't allowed (its 7-day
+ *  cooldown), the longest payout hold instead. */
+async function hold(player, gameId, why) {
+  let action = await tryFreeze(player, why);
+  if (!action.startsWith("frozen") && action !== "already frozen") action += `; ${await demote([player], why)}`;
+  return `${action}. Review within 24 hours: \`clear ${player}\` if it was fair play, \`penalize ${gameId} ${player}\` if not.`;
+}
+
+/** Reviewers' `clear` rulings, written to a file of their own so the running watcher's state isn't overwritten. */
+function applyCleared(state) {
+  if (!existsSync(CLEARED_FILE)) return;
+  const cleared = new Set(JSON.parse(readFileSync(CLEARED_FILE, "utf8")).map((a) => a.toLowerCase()));
+  state.flags = state.flags.filter((f) => !(f.kind === "anticheat" && f.players.some((p) => cleared.has(p.toLowerCase()))));
+  for (const p of cleared) delete state.anticheat.reported[p];
+  writeFileSync(CLEARED_FILE, "[]");
+  if (cleared.size) log(`cleared by a reviewer: ${[...cleared].map(short).join(", ")}`);
+}
+
 /** One finished game through the anti-cheat service: its verdicts, or why it was left out. */
 async function askAnticheat(game, ratings) {
   const clock = await readClock(t, game.id);
@@ -153,12 +191,24 @@ async function anticheatPass(state) {
       outcome = await askAnticheat(g, ratings.get(g.id));
       if (state.anticheat.down) await alert("**Anti-cheat service is back.** Catching up on the games it missed.");
       state.anticheat.down = 0;
+      state.anticheat.heldDown = [];
     } catch (e) {
       if (e instanceof ServiceDown) {
         // Keep the game for the next pass, and say so once rather than every five minutes.
         state.anticheat.down++;
         log(`anti-cheat down: ${e.message}`);
         if (state.anticheat.down === 3) await alert(`**Anti-cheat service is not answering** (${e.message}). ${queue.length} game(s) waiting; our own checks still run.`);
+        // Two passes down (about ten minutes): hold the money of everyone whose games are waiting.
+        if (state.anticheat.down >= 2) {
+          const held = new Set(state.anticheat.heldDown ?? []);
+          const waiting = [...new Set(queue.flatMap((q) => [q.white.toLowerCase(), q.black.toLowerCase()]))].filter((p) => !held.has(p));
+          if (waiting.length) {
+            const action = await demote(waiting, "anti-cheat down");
+            state.anticheat.heldDown = [...held, ...waiting];
+            await alert(`**Anti-cheat down: holding payouts.** ${waiting.length} player(s) with unchecked games: ${action}.`);
+          }
+        }
+        saveState(state);
         return;
       }
       outcome = { skipped: `error: ${(e.shortMessage ?? e.message).slice(0, 160)}` };
@@ -169,10 +219,13 @@ async function anticheatPass(state) {
       const news = isNews(v, state.anticheat.reported[v.player]);
       state.anticheat.reported[v.player] = v.severity; // also when it falls, so a later rise is news again
       if (!news) continue;
-      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE !== "review", rating: describeRating(shown.get(v.player.toLowerCase())) }));
-      if (ANTICHEAT_MODE === "review" && v.severity >= 2) {
+      let action;
+      if (ANTICHEAT_MODE !== "trial" && v.severity >= 2) {
+        // On the record: not promoted until a reviewer clears it.
         state.flags.push({ key: `anticheat:${g.id}:${v.player}`, kind: "anticheat", severity: "watch", players: [v.player], gameId: g.id, detail: v.reasons.join("; "), at: new Date().toISOString() });
+        action = ANTICHEAT_MODE === "enforce" ? await hold(v.player, g.id, `anti-cheat ${v.flag}`) : "on the account's record (no promotion) until a person has looked.";
       }
+      await alert(report(v, { gameId: g.id, link: gameLink(g.id), trial: ANTICHEAT_MODE === "trial", rating: describeRating(shown.get(v.player.toLowerCase())), action }));
     }
     saveState(state);
   }
@@ -188,6 +241,7 @@ function printVerdicts(games) {
 }
 
 async function pass(state, engine) {
+  applyCleared(state);
   const { count, games } = await readGames(t, state.cursor);
   const known = new Set(state.finished.map((g) => g.id));
   const fresh = games.filter((g) => g.status === STATUS.Finished && !known.has(g.id));
@@ -247,7 +301,8 @@ async function pass(state, engine) {
   for (const f of newFlags) {
     const who = f.players.map(short).join(" vs ");
     let action = "alert only";
-    if (f.severity === "strong" && AUTO_FREEZE) {
+    // Our own engine check only alerts (see the top of this file); collusion flags still freeze.
+    if (f.severity === "strong" && AUTO_FREEZE && !f.kind.startsWith("engine")) {
       // A pair flag freezes both sides: the money is on its way from one to the other.
       const outcomes = [];
       for (const p of f.players) outcomes.push(`${short(p)}: ${await tryFreeze(p, f.kind)}`);
@@ -260,6 +315,7 @@ async function pass(state, engine) {
         f.gameId !== null ? gameLink(f.gameId) : null,
         `Action: ${action}`,
         f.severity === "strong" ? `Review the game(s); to rule, \`node tools/risk/risk-watch.mjs penalize <gameId> <cheater>\`` : null,
+        f.kind.startsWith("engine") ? "Our own engine check: advice only. The anti-cheat service's verdict decides." : null,
       ]
         .filter(Boolean)
         .join("\n")
@@ -284,7 +340,8 @@ async function pass(state, engine) {
   }
 
   if (players.length) {
-    const flagged = new Set(state.flags.flatMap((f) => f.players.map((p) => p.toLowerCase())));
+    // Anyone ever flagged, and anyone held back while the anti-cheat service is down, stays where they are.
+    const flagged = new Set([...state.flags.flatMap((f) => f.players.map((p) => p.toLowerCase())), ...(state.anticheat.heldDown ?? [])]);
     const limits = await readLimits(t, players);
     const tiers = new Map([...limits].map(([p, l]) => [p, l.tier]));
     const chessCom = await readChessCom(t, players);
@@ -335,6 +392,15 @@ async function command(cmd, args) {
       return send("freeze", [addr(args[0]), BigInt(Math.floor(Date.now() / 1000) + Number(args[1]) * 3600)]);
     case "unfreeze":
       return send("unfreeze", [addr(args[0])]);
+    case "clear": {
+      // Picked up by the watcher on its next pass; the unfreeze happens now.
+      const a = addr(args[0]);
+      const list = existsSync(CLEARED_FILE) ? JSON.parse(readFileSync(CLEARED_FILE, "utf8")) : [];
+      writeFileSync(CLEARED_FILE, JSON.stringify([...list, a]));
+      log(`${short(a)} cleared: its anti-cheat flags go on the next pass`);
+      const [, , , frozen] = await t.public.readContract({ address: t.chess, abi: chessAbi, functionName: "limitsOf", args: [a] });
+      return frozen > BigInt(Math.floor(Date.now() / 1000)) ? send("unfreeze", [a]) : log("not frozen");
+    }
     case "penalize":
       return send("penalize", [BigInt(args[0]), addr(args[1])]);
     case "anticheat":
